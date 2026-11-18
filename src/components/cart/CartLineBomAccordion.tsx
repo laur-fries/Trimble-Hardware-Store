@@ -73,7 +73,7 @@ export default function CartLineBomAccordion({
                 key={`${product.id}-${row.pn}`}
                 className="bom-component-list__item"
               >
-                <CartBomRow row={row} />
+                <CartBomRow row={row} isKit={isKit} />
               </li>
             ))}
           </ul>

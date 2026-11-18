@@ -18,11 +18,11 @@ import {
 } from '../components/cart/CartModals';
 import FrequentlyPurchasedSection from '../components/cart/FrequentlyPurchasedSection';
 import OrderSummaryPanel from '../components/cart/OrderSummaryPanel';
+import PageBreadcrumbs from '../components/PageBreadcrumbs';
 import DARequestModal, {
   openDARequestModal,
 } from '../components/da/DARequestModal';
 import { useDaRequests } from '../da/DaContext';
-
 /**
  * Full-page shopping cart: Cart shell + sticky order summary.
  * Empty cart shows an Amazon-style “Buy again” rail under the empty state.
@@ -70,7 +70,7 @@ export default function ShoppingCartPage() {
   return (
     <>
       <div className="page-container py-8">
-        <div className="mb-3">
+        <div className="page-back-link mb-3">
           <ModusWcButton
             className="cart-text-link-host"
             color="primary"
@@ -88,7 +88,8 @@ export default function ShoppingCartPage() {
           </ModusWcButton>
         </div>
 
-        <div className="mb-6">
+        <div className="page-title-block mb-6">
+          <PageBreadcrumbs items={[{ label: 'Your Cart' }]} />
           <ModusWcTypography
             hierarchy="h1"
             size="3xl"

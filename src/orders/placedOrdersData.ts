@@ -32,11 +32,6 @@ const TEXAS_SHIP: OrderAddress = {
   lines: ['8800 Trimble Way', 'Austin, TX 78758', 'United States'],
 };
 
-const CALIFORNIA_SHIP: OrderAddress = {
-  label: 'California Warehouse',
-  lines: ['1234 Construction Ave.', 'San Francisco, CA 97201', 'United States'],
-};
-
 export const SPECIAL_SHIPPING_REVIEW_INSTRUCTIONS =
   'Deliver via lift-gate truck to side gate on Construction Ave. Contact site supervisor 1 hour prior to delivery.';
 
@@ -60,69 +55,48 @@ function withShipments(
   };
 }
 
-/** Generate a large B2B order (~100+ lines) by cycling catalog SKUs. */
-function buildLargeFleetOrder(): PlacedOrder {
-  const target = 102;
-  const items: LineItem[] = Array.from({ length: target }, (_, i) => {
-    const product = catalogProducts[i % catalogProducts.length];
-    const lot = Math.floor(i / catalogProducts.length) + 1;
-    return {
-      partNumber: product.partNumber,
-      title: lot > 1 ? `${product.name} (Wave ${lot})` : product.name,
-      quantity: (i % 3) + 1,
-      unitPrice: parsePrice(product.price),
-      image: product.image,
-    };
-  });
+const PAYMENT_NET30 = 'Net 30 days';
+const PAYMENT_CIA = 'Cash in Advance';
 
-  const enriched = enrichLineItems(items);
-  const mid = Math.ceil(enriched.length / 2);
-  const wave1 = enriched.slice(0, mid);
-  const wave2 = enriched.slice(mid);
-  const total = enriched.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
+const OHIO_SHIP: OrderAddress = {
+  label: 'Raleigh Regional Receiving',
+  lines: ['1200 Distribution Way', 'Dayton, OH 45414', 'United States'],
+};
+
+const SEATTLE_SHIP: OrderAddress = {
+  label: 'Pacific Northwest Receiving',
+  lines: ['4010 Harbor Point Blvd', 'Seattle, WA 98134', 'United States'],
+};
+
+function catalogLines(count: number, priceScale = 1): LineItem[] {
+  return enrichLineItems(
+    Array.from({ length: count }, (_, i) => {
+      const product = catalogProducts[i % catalogProducts.length];
+      const lot = Math.floor(i / catalogProducts.length) + 1;
+      return {
+        partNumber: product.partNumber,
+        title: lot > 1 ? `${product.name} (Lot ${lot})` : product.name,
+        quantity: (i % 3) + 1,
+        unitPrice: Math.round(parsePrice(product.price) * priceScale * 100) / 100,
+        image: product.image,
+      };
+    })
   );
+}
 
-  return withShipments({
-    id: 'TRM-2026-110482',
-    placedDate: '2026-08-01T14:10:00.000Z',
-    total: Math.round(total * 100) / 100,
-    shipTo: `${AUSTIN_SHIP.label} + ${TEXAS_SHIP.label}`,
-    carrier: 'Multi-carrier',
-    dealerPo: 'PO-FLEET-2026-088',
-    status: 'Processing',
-    shippingAddress: AUSTIN_SHIP,
-    billingAddress: AUSTIN_BILL,
-    shipments: [
-      {
-        id: 'fleet-ship-1',
-        methodLabel: 'Trimble Logistics (LTL)',
-        status: 'Processing',
-        statusDetail: 'Est. Aug 25, 2026 — staging for pickup',
-        carrier: 'Trimble Logistics (LTL)',
-        trackingNumber: 'Pending assignment',
-        shipTo: AUSTIN_SHIP,
-        items: wave1,
-      },
-      {
-        id: 'fleet-ship-2',
-        methodLabel: 'UPS Freight',
-        status: 'Processing',
-        statusDetail: 'Est. Aug 28, 2026 — awaiting packout',
-        carrier: 'UPS Freight (Dealer Account)',
-        trackingNumber: 'Pending assignment',
-        shipTo: TEXAS_SHIP,
-        items: wave2,
-      },
-    ],
-  });
+function scaleItemsToTotal(items: LineItem[], target: number): LineItem[] {
+  const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  if (subtotal <= 0) return items;
+  const factor = target / subtotal;
+  return items.map((item) => ({
+    ...item,
+    unitPrice: Math.round(item.unitPrice * factor * 100) / 100,
+  }));
 }
 
 /**
- * Seed history so Placed Orders is populated on first visit. The first page
- * covers all five invoice states (Proforma, Open, Paid, Overdue, Cancelled)
- * for usability testing; due dates assume Net 30 from the order date.
+ * Phase 1 placed-order scenarios — each row pairs an allowed logistics status
+ * with a realistic invoice state (Open, Paid, Overdue, Cancelled).
  */
 export const SEED_PLACED_ORDERS: PlacedOrder[] = [
   {
@@ -133,7 +107,9 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
     carrier: 'UPS Ground',
     dealerPo: 'PO-AUS-5141',
     status: 'Submitted',
-    createdByTid: 'jordan.rivera@trimble.com',
+    invoiceStatus: 'Open',
+    paymentTerms: PAYMENT_CIA,
+    createdByTid: 'jordan.rivera@alterracentral.com',
     shippingAddress: AUSTIN_SHIP,
     billingAddress: AUSTIN_BILL,
     items: enrichLineItems([
@@ -145,6 +121,64 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
       },
     ]),
   },
+  {
+    id: 'TRM-2026-104688',
+    placedDate: '2026-10-18T14:05:00.000Z',
+    total: 14840,
+    shipTo: DENVER_SHIP.label,
+    carrier: 'FedEx 2Day',
+    dealerPo: 'PO-DEN-3309',
+    status: 'Processing',
+    invoiceStatus: 'Paid',
+    paymentTerms: PAYMENT_CIA,
+    discretionaryDiscountId: 'DA-2026-6610',
+    createdByTid: 'calvin.m@sitech-rockies.com',
+    shippingAddress: DENVER_SHIP,
+    billingAddress: AUSTIN_BILL,
+    items: scaleItemsToTotal(catalogLines(4), 14840),
+  },
+  withShipments({
+    id: 'TRM-2026-104510',
+    placedDate: '2026-10-17T11:30:00.000Z',
+    total: 42150,
+    shipTo: `${AUSTIN_SHIP.label} + ${TEXAS_SHIP.label}`,
+    carrier: 'Multi-carrier',
+    dealerPo: 'PO-STK-8821',
+    status: 'Processing',
+    invoiceStatus: 'Open',
+    paymentTerms: PAYMENT_NET30,
+    createdByTid: 'melissa@alterracentral.com',
+    shippingAddress: AUSTIN_SHIP,
+    billingAddress: AUSTIN_BILL,
+    shipments: (() => {
+      const all = scaleItemsToTotal(catalogLines(18), 42150);
+      const mid = 9;
+      return [
+        {
+          id: '104510-ship-1',
+          methodLabel: 'Trimble Logistics (LTL)',
+          status: 'Processing' as const,
+          statusDetail: 'Wave 1 staging for pickup',
+          carrier: 'Trimble Logistics (LTL)',
+          trackingNumber: 'Pending assignment',
+          originWarehouse: 'Trimble DC — Dallas, TX',
+          shipTo: AUSTIN_SHIP,
+          items: all.slice(0, mid),
+        },
+        {
+          id: '104510-ship-2',
+          methodLabel: 'UPS Freight',
+          status: 'Processing' as const,
+          statusDetail: 'Wave 2 packout in progress',
+          carrier: 'UPS Freight (Dealer Account)',
+          trackingNumber: 'Pending assignment',
+          originWarehouse: 'Trimble DC — Dayton, OH',
+          shipTo: TEXAS_SHIP,
+          items: all.slice(mid),
+        },
+      ];
+    })(),
+  }),
   withShipments({
     id: 'TRM-2026-104455',
     placedDate: '2026-10-16T17:00:00.000Z',
@@ -154,7 +188,8 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
     dealerPo: 'PO-TEX-5120',
     status: 'Delivered',
     invoiceStatus: 'Open',
-    createdByTid: 'jordan.rivera@trimble.com',
+    paymentTerms: PAYMENT_NET30,
+    createdByTid: 'jordan.rivera@alterracentral.com',
     shippedAt: '2026-10-16T22:00:00.000Z',
     actualDeliveryDate: '2026-10-18T18:30:00.000Z',
     shippingAddress: TEXAS_SHIP,
@@ -167,6 +202,7 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
         statusDetail: 'Delivered Oct 18, 2026',
         carrier: 'FedEx Ground',
         trackingNumber: '794698765432',
+        originWarehouse: 'Trimble DC — Dallas, TX',
         shipTo: TEXAS_SHIP,
         items: [
           {
@@ -179,40 +215,151 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
       },
     ],
   }),
-  {
-    id: 'TRM-2026-103870',
-    placedDate: '2026-09-30T17:00:00.000Z',
-    total: 14840,
-    shipTo: AUSTIN_SHIP.label,
-    carrier: 'UPS Ground',
-    dealerPo: 'PO-44201-VOID',
-    status: 'Cancelled',
-    invoiceStatus: 'Cancelled',
-    createdByTid: 'procurement@dealership.com',
-    shippingAddress: AUSTIN_SHIP,
+  withShipments({
+    id: 'TRM-2026-104290',
+    placedDate: '2026-10-12T13:15:00.000Z',
+    total: 28900,
+    shipTo: OHIO_SHIP.label,
+    carrier: 'UPS Freight',
+    dealerPo: 'PO-RAL-1104',
+    status: 'Shipped',
+    invoiceStatus: 'Open',
+    paymentTerms: PAYMENT_NET30,
+    discretionaryDiscountId: 'DA-2026-6488',
+    createdByTid: 'clay.pate@duncan-parnell.com',
+    shippedAt: '2026-10-13T10:00:00.000Z',
+    shippingAddress: OHIO_SHIP,
     billingAddress: AUSTIN_BILL,
-    items: enrichLineItems([
+    shipments: [
       {
-        partNumber: '121760-00',
-        title: 'Trimble TSC7 Field Controller',
-        quantity: 2,
-        unitPrice: 7420,
+        id: '104290-ship-1',
+        methodLabel: 'UPS Freight',
+        status: 'In Transit',
+        statusDetail: 'Est. Oct 20, 2026',
+        carrier: 'UPS Freight',
+        trackingNumber: '1Z8887776665554444',
+        originWarehouse: 'Trimble DC — Dayton, OH',
+        shipTo: OHIO_SHIP,
+        items: scaleItemsToTotal(catalogLines(6), 28900),
       },
-    ]),
-  },
+    ],
+  }),
+  withShipments({
+    id: 'TRM-2026-104112',
+    placedDate: '2026-10-08T09:40:00.000Z',
+    total: 54760,
+    shipTo: `${DENVER_SHIP.label} + ${SEATTLE_SHIP.label}`,
+    carrier: 'Multi-carrier',
+    dealerPo: 'PO-SEA-9042',
+    status: 'Shipped',
+    invoiceStatus: 'Paid',
+    paymentTerms: PAYMENT_CIA,
+    createdByTid: 'procurement@korecgroup.co.uk',
+    shippingAddress: DENVER_SHIP,
+    billingAddress: AUSTIN_BILL,
+    shipments: [
+      {
+        id: '104112-ship-1',
+        methodLabel: 'DHL Express',
+        status: 'Delivered',
+        statusDetail: 'Delivered Oct 11, 2026',
+        carrier: 'DHL Express',
+        trackingNumber: '1234567890',
+        originWarehouse: 'Trimble DC — Westminster, CO',
+        shipTo: DENVER_SHIP,
+        items: scaleItemsToTotal(catalogLines(2), 36000),
+      },
+      {
+        id: '104112-ship-2',
+        methodLabel: 'DHL Express',
+        status: 'In Transit',
+        statusDetail: 'Est. Oct 15, 2026',
+        carrier: 'DHL Express',
+        trackingNumber: '9876543210',
+        originWarehouse: 'Trimble DC — Westminster, CO',
+        shipTo: SEATTLE_SHIP,
+        items: scaleItemsToTotal(catalogLines(1), 18760),
+      },
+    ],
+  }),
+  withShipments({
+    id: 'TRM-2026-103984',
+    placedDate: '2026-09-28T16:00:00.000Z',
+    total: 31200,
+    shipTo: OHIO_SHIP.label,
+    carrier: 'FedEx Ground',
+    dealerPo: 'PO-OH-7741',
+    status: 'Delivered',
+    invoiceStatus: 'Paid',
+    paymentTerms: PAYMENT_NET30,
+    createdByTid: 'liz.monju@neigps.com',
+    shippedAt: '2026-09-29T12:00:00.000Z',
+    actualDeliveryDate: '2026-10-02T15:30:00.000Z',
+    shippingAddress: OHIO_SHIP,
+    billingAddress: AUSTIN_BILL,
+    shipments: [
+      {
+        id: '103984-ship-1',
+        methodLabel: 'FedEx Ground',
+        status: 'Delivered',
+        statusDetail: 'Delivered Oct 2, 2026',
+        carrier: 'FedEx Ground',
+        trackingNumber: '794611122233',
+        originWarehouse: 'Trimble DC — Dayton, OH',
+        shipTo: OHIO_SHIP,
+        items: scaleItemsToTotal(catalogLines(12), 31200),
+      },
+    ],
+  }),
+  withShipments({
+    id: 'TRM-2026-103615',
+    placedDate: '2026-09-07T17:00:00.000Z',
+    total: 37900,
+    shipTo: SUNNYVALE_SHIP.label,
+    carrier: 'UPS Freight',
+    dealerPo: 'PO-CAL-5088',
+    status: 'Delivered',
+    invoiceStatus: 'Overdue',
+    paymentTerms: PAYMENT_NET30,
+    createdByTid: 'ap.team@sitech-west.com',
+    shippedAt: '2026-09-08T16:00:00.000Z',
+    actualDeliveryDate: '2026-09-11T19:00:00.000Z',
+    shippingAddress: SUNNYVALE_SHIP,
+    billingAddress: AUSTIN_BILL,
+    shipments: [
+      {
+        id: '103615-ship-1',
+        methodLabel: 'LTL Palletized Freight',
+        status: 'Delivered',
+        statusDetail: 'Delivered Sep 11, 2026',
+        carrier: 'UPS Freight',
+        trackingNumber: '1Z8888888888888888',
+        originWarehouse: 'Trimble DC — Sunnyvale, CA',
+        shipTo: SUNNYVALE_SHIP,
+        items: [
+          {
+            partNumber: '82758-00',
+            title: 'Trimble R780 GNSS Receiver',
+            quantity: 2,
+            unitPrice: 18950,
+          },
+        ],
+      },
+    ],
+  }),
   {
-    id: 'TRM-2026-666654',
+    id: 'TRM-2026-103590',
     placedDate: '2026-09-24T08:44:00.000Z',
     total: 20212.5,
-    shipTo: CALIFORNIA_SHIP.label,
-    carrier: 'Multi-carrier (Pending Review)',
-    dealerPo: 'PO-44192-SPECIAL',
+    shipTo: SUNNYVALE_SHIP.label,
+    carrier: 'UPS Ground',
+    dealerPo: 'PO-44192-SP',
     status: 'On Hold',
-    holdType: 'SHIPPING',
-    createdByTid: 'dealer.ops@trimblehardware.demo',
-    hasSpecialInstructions: true,
-    specialInstructionsText: SPECIAL_SHIPPING_REVIEW_INSTRUCTIONS,
-    shippingAddress: CALIFORNIA_SHIP,
+    holdType: 'CREDIT',
+    invoiceStatus: 'Open',
+    paymentTerms: PAYMENT_NET30,
+    createdByTid: 'dealer.ops@sitech-west.com',
+    shippingAddress: SUNNYVALE_SHIP,
     billingAddress: AUSTIN_BILL,
     items: enrichLineItems([
       {
@@ -229,168 +376,8 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
       },
     ]),
   },
-  withShipments({
-    id: 'TRM-2026-103102',
-    placedDate: '2026-09-07T17:00:00.000Z',
-    total: 37900,
-    shipTo: CALIFORNIA_SHIP.label,
-    carrier: 'UPS Freight',
-    dealerPo: 'PO-CAL-5088',
-    status: 'Delivered',
-    invoiceStatus: 'Overdue',
-    createdByTid: 'dealer.ops@trimblehardware.demo',
-    shippedAt: '2026-09-08T16:00:00.000Z',
-    actualDeliveryDate: '2026-09-11T19:00:00.000Z',
-    shippingAddress: CALIFORNIA_SHIP,
-    billingAddress: AUSTIN_BILL,
-    shipments: [
-      {
-        id: '103102-ship-1',
-        methodLabel: 'LTL Palletized Freight',
-        status: 'Delivered',
-        statusDetail: 'Delivered Sep 11, 2026',
-        carrier: 'UPS Freight',
-        trackingNumber: '1Z8888888888888888',
-        shipTo: CALIFORNIA_SHIP,
-        items: [
-          {
-            partNumber: '82758-00',
-            title: 'Trimble R780 GNSS Receiver',
-            quantity: 2,
-            unitPrice: 18950,
-          },
-        ],
-      },
-    ],
-  }),
-  withShipments({
-    id: 'TRM-2026-102938',
-    placedDate: '2026-07-28T15:42:00.000Z',
-    total: 54760,
-    shipTo: DENVER_SHIP.label,
-    carrier: 'Multi-carrier',
-    dealerPo: 'PO-44192-A',
-    status: 'Shipped',
-    invoiceStatus: 'Paid',
-    shippingAddress: DENVER_SHIP,
-    billingAddress: AUSTIN_BILL,
-    shipments: [
-      {
-        id: '102938-ship-1',
-        methodLabel: 'LTL Palletized Freight',
-        status: 'Delivered',
-        statusDetail: 'Delivered Aug 2, 2026',
-        carrier: 'UPS Freight',
-        trackingNumber: '1Z9999999999999999',
-        shipTo: DENVER_SHIP,
-        items: [
-          {
-            partNumber: '82758-00',
-            title: 'Trimble R780 GNSS Receiver',
-            quantity: 2,
-            unitPrice: 18950,
-          },
-          {
-            partNumber: '121760-00',
-            title: 'Trimble TSC7 Field Controller',
-            quantity: 2,
-            unitPrice: 7420,
-          },
-        ],
-      },
-      {
-        id: '102938-ship-2',
-        methodLabel: 'FedEx Ground Collect',
-        status: 'In Transit',
-        statusDetail: 'In Transit – Est. Aug 12, 2026',
-        carrier: 'FedEx Ground',
-        trackingNumber: '781234567890',
-        shipTo: DENVER_SHIP,
-        items: [
-          {
-            partNumber: '58957-10',
-            title: 'Power Cable',
-            quantity: 2,
-            unitPrice: 310,
-            note: 'Backordered item shipped separately',
-          },
-        ],
-      },
-    ],
-  }),
-  buildLargeFleetOrder(),
-  withShipments({
-    id: 'TRM-2026-099441',
-    placedDate: '2026-08-05T09:20:00.000Z',
-    total: 12390,
-    shipTo: `${DENVER_SHIP.label} + ${TEXAS_SHIP.label}`,
-    carrier: 'Multi-carrier',
-    dealerPo: 'PO-DEN-3301',
-    status: 'Processing',
-    createdByTid: 'user@dealership.com',
-    shippingAddress: DENVER_SHIP,
-    billingAddress: AUSTIN_BILL,
-    shipments: [
-      {
-        id: '099441-ship-1',
-        methodLabel: 'Trimble Logistics',
-        status: 'Processing',
-        statusDetail: 'Packout in progress',
-        carrier: 'Trimble Logistics',
-        trackingNumber: 'Pending assignment',
-        shipTo: DENVER_SHIP,
-        items: [
-          {
-            partNumber: 'CB460-00',
-            title: 'Trimble CB460 Grade Control Display',
-            quantity: 1,
-            unitPrice: 9750,
-          },
-        ],
-      },
-      {
-        id: '099441-ship-2',
-        methodLabel: 'UPS Freight',
-        status: 'Processing',
-        statusDetail: 'Awaiting carrier pickup',
-        carrier: 'UPS Freight (Dealer Account)',
-        trackingNumber: 'Pending assignment',
-        shipTo: TEXAS_SHIP,
-        items: [
-          {
-            partNumber: '01001-00',
-            title: 'Trimble TDL 450 Radio Module',
-            quantity: 1,
-            unitPrice: 2640,
-          },
-        ],
-      },
-    ],
-  }),
   {
-    id: 'TRM-2026-098220',
-    placedDate: '2026-08-01T16:55:00.000Z',
-    total: 2640,
-    shipTo: AUSTIN_SHIP.label,
-    carrier: 'UPS Freight (Dealer Account)',
-    dealerPo: 'PO-44188-H',
-    status: 'On Hold',
-    holdType: 'CREDIT',
-    createdByTid: 'credit.ops@dealership.com',
-    submitterIp: '198.51.100.22',
-    shippingAddress: AUSTIN_SHIP,
-    billingAddress: AUSTIN_BILL,
-    items: enrichLineItems([
-      {
-        partNumber: '01001-00',
-        title: 'Trimble TDL 450 Radio Module',
-        quantity: 1,
-        unitPrice: 2640,
-      },
-    ]),
-  },
-  {
-    id: 'TRM-2026-097015',
+    id: 'TRM-2026-103280',
     placedDate: '2026-08-10T10:30:00.000Z',
     total: 24300,
     shipTo: DENVER_SHIP.label,
@@ -399,7 +386,9 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
     status: 'On Hold',
     holdType: 'EEUC',
     eeucRequired: true,
-    createdByTid: 'export.desk@dealership.com',
+    invoiceStatus: 'Paid',
+    paymentTerms: PAYMENT_CIA,
+    createdByTid: 'export.desk@cansel.ca',
     shippingAddress: DENVER_SHIP,
     billingAddress: AUSTIN_BILL,
     items: enrichLineItems([
@@ -412,118 +401,28 @@ export const SEED_PLACED_ORDERS: PlacedOrder[] = [
     ]),
   },
   {
-    id: 'TRM-2022-040012',
-    placedDate: '2022-04-18T13:00:00.000Z',
-    total: 7420,
-    shipTo: SUNNYVALE_SHIP.label,
-    carrier: 'FedEx Ground',
-    dealerPo: 'PO-ARCH-2019',
-    status: 'Delivered',
-    invoiceStatus: 'Paid',
-    actualDeliveryDate: '2022-04-22T18:00:00.000Z',
-    createdByTid: 'legacy.buyer@dealership.com',
-    shippingAddress: SUNNYVALE_SHIP,
+    id: 'TRM-2026-103402',
+    placedDate: '2026-09-30T17:00:00.000Z',
+    total: 14840,
+    shipTo: AUSTIN_SHIP.label,
+    carrier: 'UPS Freight (Dealer Account)',
+    dealerPo: 'PO-44201-VD',
+    status: 'On Hold',
+    holdType: 'SHIPPING',
+    invoiceStatus: 'Cancelled',
+    paymentTerms: PAYMENT_NET30,
+    createdByTid: 'procurement@alterracentral.com',
+    hasSpecialInstructions: true,
+    specialInstructionsText: SPECIAL_SHIPPING_REVIEW_INSTRUCTIONS,
+    shippingAddress: AUSTIN_SHIP,
     billingAddress: AUSTIN_BILL,
     items: enrichLineItems([
       {
         partNumber: '121760-00',
         title: 'Trimble TSC7 Field Controller',
-        quantity: 1,
+        quantity: 2,
         unitPrice: 7420,
       },
     ]),
   },
-  withShipments({
-    id: 'TRM-2026-101104',
-    placedDate: '2026-07-12T11:08:00.000Z',
-    total: 1180,
-    shipTo: SUNNYVALE_SHIP.label,
-    carrier: 'FedEx Ground',
-    dealerPo: 'PO-SVL-7781',
-    status: 'Delivered',
-    invoiceStatus: 'Paid',
-    actualDeliveryDate: '2026-07-16T09:00:00.000Z',
-    createdByTid: 'user@dealership.com',
-    shippingAddress: SUNNYVALE_SHIP,
-    billingAddress: {
-      label: 'West Coast Dealer Billing',
-      lines: ['935 Stewart Drive', 'Sunnyvale, CA 94085', 'United States'],
-    },
-    shipments: [
-      {
-        id: '101104-ship-1',
-        methodLabel: 'FedEx Ground',
-        status: 'Delivered',
-        statusDetail: 'Delivered Jul 16, 2026',
-        carrier: 'FedEx Ground',
-        trackingNumber: '794612345678',
-        shipTo: SUNNYVALE_SHIP,
-        items: [
-          {
-            partNumber: '92600-00',
-            title: 'Trimble External Power Kit',
-            quantity: 1,
-            unitPrice: 1180,
-          },
-        ],
-      },
-    ],
-  }),
-  ...buildOrderHistory(),
 ];
-
-/**
- * Deterministic delivered-order history spread across the five-year
- * retention window so the placed orders table has realistic volume.
- */
-function buildOrderHistory(): PlacedOrder[] {
-  const count = 30;
-  const products = catalogProducts.filter((p) => !p.isDiscontinued);
-  const destinations = [SUNNYVALE_SHIP, DENVER_SHIP, TEXAS_SHIP, CALIFORNIA_SHIP, AUSTIN_SHIP];
-  const carriers = ['FedEx Ground', 'UPS Ground', 'Trimble Logistics (LTL)', 'FedEx Freight'];
-  const buyers = [
-    'dealer.ops@trimblehardware.demo',
-    'jordan.rivera@trimble.com',
-    'procurement@dealership.com',
-  ];
-  const start = Date.parse('2026-06-20T15:00:00.000Z');
-  const dayMs = 24 * 60 * 60 * 1000;
-
-  return Array.from({ length: count }, (_, i) => {
-    const placed = new Date(start - i * 56 * dayMs);
-    const lineCount = (i % 5) + 1;
-    const items = enrichLineItems(
-      Array.from({ length: lineCount }, (_, j) => {
-        const product = products[(i * 3 + j * 7) % products.length];
-        return {
-          partNumber: product.partNumber,
-          title: product.name,
-          quantity: ((i + j) % 4) + 1,
-          unitPrice: parsePrice(product.price),
-          image: product.image,
-        };
-      })
-    );
-    const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-    const destination = destinations[i % destinations.length];
-    const year = placed.getUTCFullYear();
-    const delivered = new Date(placed.getTime() + 5 * dayMs);
-
-    return {
-      id: `TRM-${year}-${String(90000 - i * 1873).padStart(6, '0')}`,
-      placedDate: placed.toISOString(),
-      total: Math.round(total * 100) / 100,
-      shipTo: destination.label,
-      carrier: carriers[i % carriers.length],
-      dealerPo: `PO-${destination.label.slice(0, 3).toUpperCase()}-${4100 + i * 37}`,
-      status: 'Delivered',
-      invoiceStatus: 'Paid',
-      createdByTid: buyers[i % buyers.length],
-      shippedAt: new Date(placed.getTime() + dayMs).toISOString(),
-      actualDeliveryDate: delivered.toISOString(),
-      shippingAddress: destination,
-      billingAddress: AUSTIN_BILL,
-      items,
-    } satisfies PlacedOrder;
-  });
-}

@@ -40,6 +40,7 @@ import {
   getUniversalProductBom,
 } from '../catalog/productBom';
 import DiscontinuedBadge from '../components/DiscontinuedBadge';
+import PageBreadcrumbs from '../components/PageBreadcrumbs';
 import DiscontinuedBanner from '../components/product/DiscontinuedBanner';
 import ProductDetailBomSection from '../components/product/ProductDetailBomSection';
 import ReplacementNoticeBanner from '../components/product/ReplacementNoticeBanner';
@@ -300,8 +301,15 @@ export default function ProductDetailPage() {
   return (
     <div className="product-detail-page">
       <div className="page-container py-8 pb-28">
+        <PageBreadcrumbs
+          className="mb-4"
+          items={[
+            { label: 'Shop Hardware', url: '/catalog' },
+            { label: product.name },
+          ]}
+        />
         <ModusWcButton
-          className="cart-text-link-host mb-6 w-fit"
+          className="cart-text-link-host page-back-link mb-6 w-fit"
           color="primary"
           variant="borderless"
           size="sm"

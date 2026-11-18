@@ -12,6 +12,7 @@ import FilterPanel, {
   type FilterSelection,
 } from '../components/FilterPanel';
 import ProductCard from '../components/ProductCard';
+import PageBreadcrumbs from '../components/PageBreadcrumbs';
 import FilterDrawer from '../components/shop/FilterDrawer';
 import MobileCartBar from '../components/shop/MobileCartBar';
 import ShopCartRail from '../components/shop/ShopCartRail';
@@ -191,12 +192,15 @@ export default function ShopHardwarePage() {
   return (
     <div className="shop-hardware page-container py-6 sm:py-8">
       <div className="shop-hardware-header mb-4 flex flex-wrap items-center justify-between gap-3">
-        <ModusWcTypography
-          hierarchy="h1"
-          size="3xl"
-          weight="normal"
-          label="Shop Hardware"
-        />
+        <div className="page-title-block">
+          <PageBreadcrumbs items={[{ label: 'Shop Hardware' }]} />
+          <ModusWcTypography
+            hierarchy="h1"
+            size="3xl"
+            weight="normal"
+            label="Shop Hardware"
+          />
+        </div>
         <div className="shop-hardware-desktop-sort w-full sm:w-64">
           <ModusWcSelect
             aria-label="Sort products"

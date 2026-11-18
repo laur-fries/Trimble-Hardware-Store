@@ -133,6 +133,30 @@ export function orderDeliveryLines(
   return [];
 }
 
+/** Arrival label for one shipment, without the carrier suffix. */
+export function shipmentDeliveryLabel(
+  shipment: OrderShipment,
+  order: Order
+): string {
+  if (isShippingReviewHold(order)) return DELIVERY_PENDING_SHIPPING_REVIEW;
+  const iso = shipmentArrivalIso(shipment);
+  if (iso) {
+    const date = formatDeliveryDate(iso);
+    if (shipment.status === 'Delivered') return `Delivered ${date}`;
+    if (shipment.status === 'In Transit') return `Guaranteed arrival: ${date}`;
+    return `Estimated arrival: ${date}`;
+  }
+  if (order.actualDeliveryDate) {
+    const date = formatDeliveryDate(order.actualDeliveryDate);
+    return order.status === 'DELIVERED' ? `Delivered ${date}` : `Guaranteed arrival: ${date}`;
+  }
+  if (order.status === 'CANCELLED') return 'Cancelled prior to dispatch';
+  if (order.status === 'IN_TRANSIT' || order.status === 'SHIPPED') {
+    return 'Guaranteed arrival: date pending from carrier';
+  }
+  return 'Estimated arrival: pending — confirmed when order ships';
+}
+
 /** Primary single-line label (first shipment / order-level date). */
 export function orderGuaranteedArrivalLabel(
   order: Order,

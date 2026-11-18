@@ -36,7 +36,6 @@ export default function CartShell({
 }: CartShellProps) {
   const itemCount = items.reduce((total, line) => total + line.quantity, 0);
   const subtotal = items.reduce((total, line) => total + getLineTotal(line), 0);
-
   return (
     <section aria-label="Cart" className="cart-shell flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-3">

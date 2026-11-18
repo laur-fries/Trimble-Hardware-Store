@@ -13,6 +13,7 @@ import TransactionIssueModal, {
 import { useCart } from '../cart/CartContext';
 import { CURRENT_USER_TID } from '../da/types';
 import FrequentlyPurchasedSection from '../components/cart/FrequentlyPurchasedSection';
+import PageBreadcrumbs from '../components/PageBreadcrumbs';
 import OrderConfirmationBanner from '../components/orderConfirmation/OrderConfirmationBanner';
 import OrderConfirmationSummarySidebar from '../components/orderConfirmation/OrderConfirmationSummarySidebar';
 import ShipmentGroup from '../components/orderConfirmation/ShipmentGroup';
@@ -27,6 +28,7 @@ export default function OrderConfirmationPage() {
   const location = useLocation();
   const state = location.state as OrderConfirmationState | null;
   const [toast, setToast] = useState<string | null>(null);
+  const [issueModalGeneration, setIssueModalGeneration] = useState(0);
   const { addItem } = useCart();
 
   const salesOrderNumber =
@@ -61,7 +63,7 @@ export default function OrderConfirmationPage() {
   return (
     <div className="page-container py-8 sm:py-10">
       <div className="page-grid">
-        <div className="page-col-12 mb-4">
+        <div className="page-col-12 page-back-link mb-4">
           <ModusWcButton
             className="cart-text-link-host self-start"
             color="primary"
@@ -77,12 +79,20 @@ export default function OrderConfirmationPage() {
         </div>
 
         <div className="page-col-12 page-col-lg-8 flex flex-col gap-6">
-          <ModusWcTypography
-            hierarchy="h1"
-            size="3xl"
-            weight="semibold"
-            label="Order confirmation"
-          />
+          <div className="page-title-block">
+            <PageBreadcrumbs
+              items={[
+                { label: 'Your Orders', url: '/account/orders' },
+                { label: 'Order confirmation' },
+              ]}
+            />
+            <ModusWcTypography
+              hierarchy="h1"
+              size="3xl"
+              weight="semibold"
+              label="Order confirmation"
+            />
+          </div>
 
           {toast ? (
             <div role="status" aria-live="polite">
@@ -141,7 +151,10 @@ export default function OrderConfirmationPage() {
                 `Proforma invoice downloaded for ${salesOrderNumber}.`
               )
             }
-            onContactSupport={() => openTransactionIssueModal()}
+            onContactSupport={() => {
+              setIssueModalGeneration((generation) => generation + 1);
+              openTransactionIssueModal();
+            }}
           />
         </div>
 
@@ -158,9 +171,12 @@ export default function OrderConfirmationPage() {
       <TransactionIssueModal
         salesOrderNumber={salesOrderNumber}
         dealerPoNumber={dealerPoNumber}
-        onSubmit={() =>
-          showToast(`Support request logged for ${salesOrderNumber}.`)
-        }
+        openGeneration={issueModalGeneration}
+        onSubmit={(payload) => {
+          showToast(
+            `Your request for ${payload.salesOrderNumber} was submitted. Trimble Dealer Support will follow up using your TID on file.`
+          );
+        }}
       />
     </div>
   );

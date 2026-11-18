@@ -16,8 +16,20 @@ import {
   type BomLineSelection,
 } from './bomHelpers';
 import { resolveDemoPriceDelta } from './priceChanges';
+import type {
+  ReorderEntry,
+  ReorderValidationSummary,
+} from '../orders/reorderPlan';
 
 export type { BomLineSelection };
+
+export type ReorderLoadMode = 'append' | 'replace';
+
+/** Transient confirmation shown after a reorder loads into the cart. */
+export interface ReorderToast {
+  id: number;
+  message: string;
+}
 
 export interface CartLine {
   product: CatalogProduct;
@@ -77,6 +89,17 @@ interface CartContextValue {
     replacement: CatalogProduct
   ) => void;
   clearCart: () => void;
+  /**
+   * Load reordered lines. Unlike `addQuantities`, discontinued SKUs are kept so the
+   * cart can flag them and block checkout until swapped or removed.
+   */
+  loadReorder: (
+    entries: ReorderEntry[],
+    mode: ReorderLoadMode,
+    summary: ReorderValidationSummary
+  ) => void;
+  reorderToast: ReorderToast | null;
+  dismissReorderToast: () => void;
   setShipTo: (id: string, shipToId: string) => void;
   openCart: () => void;
   closeCart: () => void;
@@ -353,9 +376,60 @@ export function CartProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const [reorderToast, setReorderToast] = useState<ReorderToast | null>(null);
+
   const clearCart = useCallback(() => {
     setItems([]);
   }, []);
+
+  const loadReorder = useCallback(
+    (
+      entries: ReorderEntry[],
+      mode: ReorderLoadMode,
+      summary: ReorderValidationSummary
+    ) => {
+      setItems((prev) => {
+        let next = mode === 'replace' ? [] : prev;
+        for (const entry of entries) {
+          const addQty = Math.max(1, Math.floor(entry.quantity) || 1);
+          const existing = next.find((line) => line.product.id === entry.product.id);
+          if (existing) {
+            next = next.map((line) =>
+              line.product.id === entry.product.id
+                ? { ...line, quantity: line.quantity + addQty }
+                : line
+            );
+          } else {
+            next = [
+              ...next,
+              {
+                product: entry.product,
+                quantity: addQty,
+                shipToId: 'tx-yard',
+                priceDelta: isDiscontinuedProduct(entry.product)
+                  ? undefined
+                  : resolveDemoPriceDelta(entry.product),
+                bomSelection: createDefaultBomSelection(entry.product),
+              },
+            ];
+          }
+        }
+        return next;
+      });
+      const n = summary.totalItemsCount;
+      const itemsLabel = `${n} ${n === 1 ? 'item' : 'items'}`;
+      setReorderToast({
+        id: Date.now(),
+        message:
+          mode === 'replace'
+            ? `Replaced cart with ${itemsLabel} from ${summary.sourceOrderNumber}`
+            : `Added ${itemsLabel} from ${summary.sourceOrderNumber} to your cart`,
+      });
+    },
+    []
+  );
+
+  const dismissReorderToast = useCallback(() => setReorderToast(null), []);
 
   const setShipTo = useCallback((id: string, shipToId: string) => {
     setItems((prev) =>
@@ -391,6 +465,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItems,
       replaceDiscontinuedItem,
       clearCart,
+      loadReorder,
+      reorderToast,
+      dismissReorderToast,
       setShipTo,
       openCart,
       closeCart,
@@ -410,6 +487,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItems,
       replaceDiscontinuedItem,
       clearCart,
+      loadReorder,
+      reorderToast,
+      dismissReorderToast,
       setShipTo,
       openCart,
       closeCart,

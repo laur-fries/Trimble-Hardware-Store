@@ -112,6 +112,9 @@ export const BILLING_ACCOUNT: BillingAccount = {
   postalCode: '94085',
 };
 
+/** Account-level freight terms shown with each shipment (prototype). */
+export const FREIGHT_TERMS = 'FCA Prepaid & Add';
+
 export const DEFAULT_ADDRESS_ID = SHIPPING_ADDRESSES[0].id;
 export const DEFAULT_SHIPPING_OPTION_ID = SHIPPING_OPTIONS[0].id;
 

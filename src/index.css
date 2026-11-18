@@ -13,6 +13,15 @@
   --page-margin: 40px;
   /* Skinnier cart drawer; drives both the panel width and the push margin. */
   --modus-wc-utility-panel-width: 248px;
+  /* Sticky header height; drawers and sticky toolbars sit just below it. */
+  --app-header-height: 4rem;
+}
+
+@media (max-width: 767px) {
+  :root {
+    /* Condensed navbar row (3.5rem) + full-width search row (3.5rem) */
+    --app-header-height: 7rem;
+  }
 }
 
 /* Full-width content band with fixed outer margins (no max-width cap). */
@@ -283,11 +292,76 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
   }
 }
 
-/* Sticky app navbar */
-.app-navbar {
+/* Sticky app header: navbar, plus a full-width search row on mobile */
+.app-header {
   position: sticky;
   top: 0;
   z-index: 50;
+  background-color: var(--modus-wc-color-base-page);
+}
+
+.app-navbar-title {
+  display: flex;
+  align-items: center;
+}
+
+.app-mobile-search {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 3.5rem;
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--modus-wc-color-base-200);
+}
+
+.app-mobile-search modus-wc-text-input {
+  display: block;
+  width: 100%;
+}
+
+.app-mobile-search[hidden],
+.app-navbar-search[hidden] {
+  display: none !important;
+}
+
+/* Breadcrumbs replace the "Back to …" links on mobile. */
+.page-breadcrumbs {
+  display: none;
+}
+
+.page-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .app-navbar-title {
+    display: none !important;
+  }
+
+  .page-breadcrumbs {
+    display: block;
+    min-width: 0;
+  }
+
+  /* Keep the path on one line; long current-page labels ellipsize instead of scrolling. */
+  .page-breadcrumbs nav.modus-wc-breadcrumbs {
+    overflow: hidden;
+  }
+
+  .page-breadcrumbs nav.modus-wc-breadcrumbs li:last-child {
+    min-width: 0;
+  }
+
+  .page-breadcrumbs nav.modus-wc-breadcrumbs li:last-child span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .page-back-link {
+    display: none !important;
+  }
 }
 
 .catalog-search-filter {
@@ -349,7 +423,7 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
    through while the drawer itself stays interactive. */
 .cart-panel-viewport {
   position: fixed;
-  top: 4rem;
+  top: var(--app-header-height);
   right: 0;
   bottom: 0;
   left: 0;
@@ -794,11 +868,236 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
   display: none !important;
 }
 
-/* Placed orders — dense table, fixed row height regardless of order size */
+/* Orders tabs: single-line strip that scrolls horizontally when it overflows */
+.orders-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.orders-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.orders-tabs .modus-wc-tabs .modus-wc-tab {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .orders-tabs {
+    margin-inline: calc(-1 * var(--page-margin, 1rem));
+    padding-inline: var(--page-margin, 1rem);
+  }
+}
+
+/* Orders toolbar: search + mobile filter trigger, full filter row from md up */
+.orders-toolbar-search-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.orders-filter-trigger {
+  position: relative;
+  display: none;
+  flex-shrink: 0;
+}
+
+.orders-filter-trigger .modus-wc-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.orders-filter-trigger-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  pointer-events: none;
+}
+
+.orders-filter-trigger-count[hidden] {
+  display: none !important;
+}
+
+/* Compact search on the left; label-less selects size to their value on the right. */
+.orders-toolbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.orders-toolbar-main .orders-toolbar-search-row {
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+
+.orders-toolbar-selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.orders-toolbar-selects > modus-wc-select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 9.5rem;
+}
+
+@media (max-width: 767px) {
+  .orders-filter-trigger {
+    display: block;
+  }
+
+  .orders-toolbar-selects {
+    display: none;
+  }
+}
+
+/* Orders filter drawer reuses the Shop Hardware drawer chrome; mobile only. */
+@media (min-width: 768px) {
+  .order-filter-drawer-viewport {
+    display: none !important;
+  }
+}
+
+/* Mobile: full-viewport sheet from the drawer “Filters” header down — not under the app navbar/search. */
+@media (max-width: 767px) {
+  .shop-filter-drawer-viewport.order-filter-drawer-viewport {
+    top: 0;
+    height: 100dvh;
+    max-height: 100dvh;
+    z-index: 55;
+  }
+
+  .shop-filter-drawer-viewport.order-filter-drawer-viewport modus-wc-utility-panel,
+  .shop-filter-drawer-viewport.order-filter-drawer-viewport .shop-filter-drawer {
+    --modus-wc-utility-panel-width: 100vw;
+    height: 100%;
+    max-height: 100dvh;
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  .order-filter-drawer-viewport modus-wc-utility-panel .modus-wc-utility-panel-header,
+  .order-filter-drawer-viewport modus-wc-utility-panel .modus-wc-utility-panel-body,
+  .order-filter-drawer-viewport modus-wc-utility-panel .modus-wc-utility-panel-footer {
+    padding-inline: 0 !important;
+  }
+
+  /* Panel covers the viewport; backdrop would sit under chrome only — omit dimming layer. */
+  .order-filter-drawer-viewport .shop-filter-drawer-backdrop {
+    display: none !important;
+  }
+
+  .order-filter-drawer-pane-inset {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    padding-inline: 1rem !important;
+  }
+}
+
+.order-filter-drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+/*
+ * Placed orders — dense table, fixed row height regardless of order size.
+ * Light theme pins the Modus palette primitives (Trimble Gray, Gray 0–7, Yellow, Red);
+ * dark theme falls back to the semantic tokens because the primitives do not invert.
+ */
+.orders-table,
+.pending-approvals-table,
+.pending-approvals-mobile-list,
+.order-detail-panel-viewport {
+  --orders-text: var(--modus-wc-color-trimble-gray);
+  --orders-text-sub: var(--modus-wc-color-gray-7);
+  --orders-text-secondary: var(--modus-wc-color-gray-6);
+  --orders-text-muted: var(--modus-wc-color-gray-4);
+  --orders-dot-processing: var(--modus-wc-color-gray-6);
+  --orders-dot-cancelled: var(--modus-wc-color-gray-2);
+  --orders-border: var(--modus-wc-color-gray-1);
+  --orders-divider: var(--modus-wc-color-gray-0);
+  --orders-header-bg: var(--modus-wc-color-gray-light);
+  --orders-surface: var(--modus-wc-color-white);
+  --orders-blue: var(--modus-wc-color-trimble-blue);
+  --orders-green: var(--modus-wc-color-green);
+  --orders-hold-bg: var(--modus-wc-color-yellow-pale);
+  --orders-hold-accent: var(--modus-wc-color-yellow-dark);
+  --orders-overdue-bg: var(--modus-wc-color-red-pale);
+  --orders-overdue-accent: var(--modus-wc-color-red);
+  --orders-overdue-text: var(--modus-wc-color-red-dark);
+  --orders-paid-text: var(--modus-wc-color-green-dark);
+}
+
 .orders-table {
   overflow-x: auto;
 }
 
+[data-theme='modus-modern-dark'] .orders-table,
+[data-theme='modus-modern-dark'] .pending-approvals-table,
+[data-theme='modus-modern-dark'] .pending-approvals-mobile-list,
+[data-theme='modus-modern-dark'] .order-detail-panel-viewport {
+  --orders-text: var(--modus-wc-color-base-content);
+  --orders-text-sub: var(--modus-wc-color-base-content-low-contrast);
+  --orders-text-secondary: var(--modus-wc-color-base-content-low-contrast);
+  --orders-text-muted: var(--modus-wc-color-base-content-low-contrast);
+  --orders-dot-processing: var(--modus-wc-color-base-content-low-contrast);
+  --orders-dot-cancelled: var(--modus-wc-color-base-300);
+  --orders-border: var(--modus-wc-color-base-300);
+  --orders-divider: var(--modus-wc-color-base-200);
+  --orders-header-bg: var(--modus-wc-color-base-200);
+  --orders-surface: var(--modus-wc-color-base-page);
+  --orders-blue: var(--modus-wc-color-primary);
+  --orders-green: var(--modus-wc-color-success);
+  --orders-hold-bg: color-mix(in srgb, var(--modus-wc-color-warning) 24%, transparent);
+  --orders-hold-accent: var(--modus-wc-color-warning);
+  --orders-overdue-bg: color-mix(in srgb, var(--modus-wc-color-error) 18%, transparent);
+  --orders-overdue-accent: var(--modus-wc-color-error);
+  --orders-overdue-text: var(--modus-wc-color-error);
+  --orders-paid-text: var(--modus-wc-color-success);
+}
+
+.orders-table table.modus-wc-table,
+.pending-approvals-table table.modus-wc-table {
+  color: var(--orders-text);
+}
+
+.orders-table table.modus-wc-table thead th,
+.pending-approvals-table table.modus-wc-table thead th {
+  background-color: var(--orders-header-bg);
+  color: var(--orders-text);
+}
+
+/* Row dividers only — no vertical column rules. */
+.orders-table table.modus-wc-table th,
+.orders-table table.modus-wc-table td,
+.pending-approvals-table table.modus-wc-table th,
+.pending-approvals-table table.modus-wc-table td {
+  border-color: var(--orders-divider);
+  border-inline-width: 0;
+}
+
+.pending-approvals-table table.modus-wc-table tbody tr {
+  cursor: pointer;
+}
+
+.pending-approvals-table td {
+  vertical-align: middle;
+}
+
+.pending-approvals-table caption,
 .orders-table caption {
   position: absolute;
   width: 1px;
@@ -821,18 +1120,25 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
 
 .orders-table-primary {
   font-size: var(--text-sm, 0.875rem);
-  font-weight: 600;
-  color: var(--modus-wc-color-base-content);
+  font-weight: 400;
+  color: var(--orders-text);
   white-space: nowrap;
 }
 
 .orders-table-secondary {
   max-width: 16rem;
   font-size: var(--text-xs, 0.75rem);
-  color: var(--modus-wc-color-base-content-low-contrast);
+  color: var(--orders-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.orders-table td.orders-col-fulfillment .orders-table-secondary {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .orders-table-inline {
@@ -843,18 +1149,12 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
 
 .orders-table-sep {
   font-weight: 400;
-  color: var(--modus-wc-color-base-content-low-contrast);
+  color: var(--orders-text);
 }
 
 .orders-table-shipments {
-  font-size: var(--text-xs, 0.75rem);
-  font-weight: 500;
-  color: var(--modus-wc-color-base-content-low-contrast);
-}
-
-.orders-table-shipments--multi {
-  font-weight: 600;
-  color: var(--modus-wc-color-primary);
+  color: var(--orders-text);
+  text-decoration: none;
 }
 
 .orders-table-carrier {
@@ -866,11 +1166,7 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
 }
 
 .orders-table .orders-table-num {
-  text-align: right;
-}
-
-.orders-table .orders-table-num .orders-table-cell {
-  align-items: flex-end;
+  text-align: left;
 }
 
 .modus-wc-badge.orders-table-badge {
@@ -880,12 +1176,186 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
   white-space: nowrap;
 }
 
-.modus-wc-badge.orders-table-badge--void {
-  text-decoration: line-through;
+/* On hold: yellow is reserved for the fill, border and icon — the label stays Trimble Gray. */
+.modus-wc-badge.modus-wc-badge-outlined.orders-table-badge.orders-table-badge--tint-warning {
+  background-color: var(--orders-hold-bg);
+  border-color: var(--orders-hold-accent);
+  color: var(--orders-text);
+  font-weight: 600;
 }
 
-.orders-table .orders-table-invoice-col {
-  text-align: center;
+.orders-status-hold modus-wc-icon {
+  color: var(--orders-hold-accent);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-table-badge.orders-table-badge--tint-error {
+  background-color: var(--orders-overdue-bg);
+  border-color: var(--orders-overdue-accent);
+  color: var(--orders-overdue-text);
+  font-weight: 600;
+  gap: 0.375rem;
+}
+
+/* Invoice: neutral typography; only Overdue is colored. */
+.orders-invoice {
+  font-size: var(--modus-wc-font-size-xs, 0.75rem);
+  font-weight: 500;
+  color: var(--orders-text);
+  white-space: nowrap;
+}
+
+.orders-invoice-due,
+.orders-invoice--muted {
+  font-weight: 400;
+  color: var(--orders-text-secondary);
+}
+
+.orders-invoice--void {
+  font-weight: 400;
+  color: var(--orders-text-muted);
+}
+
+/* Logistics status: dot + neutral text for routine states. */
+.orders-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--modus-wc-font-size-xs, 0.75rem);
+  font-weight: 500;
+  color: var(--orders-text);
+  white-space: nowrap;
+}
+
+.orders-status--cancelled {
+  color: var(--orders-text-muted);
+}
+
+.orders-status-dot {
+  flex: 0 0 auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--orders-dot-processing);
+}
+
+.orders-status-dot--shipped {
+  background-color: var(--orders-green);
+}
+
+.orders-status-dot--transit {
+  background-color: var(--orders-blue);
+}
+
+.orders-status-dot--submitted {
+  background-color: var(--orders-surface);
+  box-shadow: inset 0 0 0 1px var(--orders-dot-processing);
+}
+
+.orders-status-dot--cancelled {
+  background-color: var(--orders-dot-cancelled);
+}
+
+.orders-status-hold {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.orders-status-hold-reason {
+  font-size: var(--modus-wc-font-size-xs, 0.75rem);
+  font-weight: 500;
+  color: var(--orders-text-sub);
+}
+
+.orders-status-dot--overdue {
+  width: 0.375rem;
+  height: 0.375rem;
+  background-color: var(--orders-overdue-accent);
+}
+
+/* Status glyphs carry the color; the label stays neutral. */
+.orders-table .orders-status {
+  gap: 0.375rem;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 400;
+}
+
+.orders-status-glyph {
+  flex: 0 0 auto;
+  color: var(--orders-text-secondary);
+}
+
+.orders-status--shipped .orders-status-glyph {
+  color: var(--orders-green);
+}
+
+.orders-status--transit .orders-status-glyph {
+  color: var(--orders-blue);
+}
+
+.orders-status--submitted .orders-status-glyph {
+  color: var(--orders-text);
+}
+
+.orders-status--cancelled .orders-status-glyph {
+  color: var(--orders-text-muted);
+}
+
+.orders-status--hold .orders-status-glyph {
+  color: var(--orders-hold-accent);
+}
+
+.orders-table .orders-status-hold {
+  gap: 0.125rem;
+}
+
+.orders-table .orders-status-hold-reason {
+  font-weight: 400;
+  color: var(--orders-text-secondary);
+}
+
+.orders-table-total {
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--orders-text);
+}
+
+/* Invoice status — Modus outlined badges with Trimble token overrides (4-class specificity). */
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill {
+  min-height: 0;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: 9999px;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 700;
+  white-space: nowrap;
+  background-color: var(--orders-surface);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.orders-invoice-pill--open {
+  border-color: var(--orders-hold-accent);
+  color: var(--orders-hold-accent);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.orders-invoice-pill--paid {
+  border-color: var(--orders-green);
+  color: var(--orders-paid-text);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.orders-invoice-pill--overdue {
+  border-color: var(--orders-overdue-accent);
+  color: var(--orders-overdue-text);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.orders-invoice-pill--void {
+  border-color: var(--orders-border);
+  background-color: var(--orders-header-bg);
+  color: var(--orders-text-sub);
+}
+
+.orders-table .orders-table-invoice-col,
+.orders-table .orders-col-status {
+  text-align: left;
 }
 
 .orders-table-actions {
@@ -895,14 +1365,490 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
   gap: 0.25rem;
 }
 
-.orders-table .modus-wc-btn.orders-table-btn {
-  flex-wrap: nowrap;
-  gap: 0.25rem;
-  white-space: nowrap;
+.orders-table-actions modus-wc-dropdown-menu {
+  --modus-wc-dropdown-menu-offset: 4px;
+}
+
+/* Orders ⋮ (placed + pending) — light gray fill; darker while the menu is open. */
+modus-wc-dropdown-menu.orders-table-more-menu {
+  background-color: transparent;
+}
+
+modus-wc-dropdown-menu.orders-table-more-menu button.modus-wc-btn {
+  background-color: var(--modus-wc-color-base-200);
+  border-color: var(--modus-wc-color-base-200);
+  color: var(--modus-wc-color-base-content);
+}
+
+modus-wc-dropdown-menu.orders-table-more-menu:not(.orders-table-more-menu--open)
+  button.modus-wc-btn:hover {
+  background-color: var(--modus-wc-color-base-300);
+  border-color: var(--modus-wc-color-base-300);
+}
+
+modus-wc-dropdown-menu.orders-table-more-menu--open button.modus-wc-btn,
+modus-wc-dropdown-menu.orders-table-more-menu--open button.modus-wc-btn:hover {
+  background-color: var(--modus-wc-color-base-300);
+  border-color: var(--modus-wc-color-base-300);
+}
+
+/* Pending approval status — same outlined pill as invoice status. */
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.pending-status-pill--pending {
+  border-color: var(--orders-blue);
+  color: var(--orders-blue);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.pending-status-pill--approved {
+  border-color: var(--orders-green);
+  color: var(--orders-paid-text);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.pending-status-pill--urgent {
+  border-color: var(--orders-overdue-accent);
+  color: var(--orders-overdue-text);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.pending-status-pill--warning {
+  border-color: var(--orders-hold-accent);
+  color: var(--orders-hold-accent);
+}
+
+.modus-wc-badge.modus-wc-badge-outlined.orders-invoice-pill.pending-status-pill--expired {
+  border-color: var(--orders-border);
+  background-color: var(--orders-header-bg);
+  color: var(--orders-text-sub);
+}
+
+.transaction-issue-modal dialog {
+  width: min(100vw - 2rem, 28rem);
+  max-width: 28rem;
+}
+
+.transaction-issue-modal__body modus-wc-text-input[disabled] input,
+.transaction-issue-modal__body modus-wc-text-input[disabled] .modus-wc-input {
+  background-color: var(--modus-wc-color-base-100);
+  color: var(--modus-wc-color-base-content);
+}
+
+/* SO number reads as a Trimble Blue text link that opens the details drawer. */
+modus-wc-button.orders-so-link button.modus-wc-btn {
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--orders-blue) !important;
+}
+
+modus-wc-button.orders-so-link button.modus-wc-btn:hover {
+  background-color: transparent;
+  text-decoration: underline;
 }
 
 .orders-table .orders-table-actions-col {
   text-align: right;
+}
+
+.orders-table-mobile-label {
+  display: none;
+}
+
+/*
+ * Below md: each order row becomes a compact card.
+ *   SO# / PO ............ status
+ *   [ Placed · Fulfillment meta box ]
+ *   Net total ........... Invoice
+ *   [ View details ] [ ⋮ ]
+ */
+@media (max-width: 767.98px) {
+  .orders-table table.modus-wc-table {
+    min-width: 0;
+  }
+
+  .orders-table table.modus-wc-table thead {
+    display: none;
+  }
+
+  .orders-table table.modus-wc-table,
+  .orders-table table.modus-wc-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .orders-table table.modus-wc-table tbody tr,
+  .orders-table table.modus-wc-table tbody tr:nth-child(odd),
+  .orders-table table.modus-wc-table tbody tr:nth-child(even) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'order status actions'
+      'placed placed placed'
+      'fulfillment fulfillment fulfillment'
+      'net invoice invoice';
+    column-gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--orders-border);
+    border-radius: var(--modus-wc-border-radius-md, 0.5rem);
+    background-color: var(--orders-surface);
+    box-shadow: var(--app-elevation-sm, 0 1px 3px rgb(0 0 0 / 0.12));
+  }
+
+  .orders-table table.modus-wc-table tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    text-align: left;
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-col-order {
+    grid-area: order;
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-col-status {
+    grid-area: status;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .orders-table td.orders-col-status .orders-status-hold {
+    align-items: flex-end;
+  }
+
+  /* Placed + Fulfillment share one shaded meta box. */
+  .orders-table table.modus-wc-table tbody td.orders-col-placed,
+  .orders-table table.modus-wc-table tbody td.orders-col-fulfillment {
+    padding-inline: 0.625rem;
+    background-color: var(--orders-header-bg);
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-col-placed {
+    grid-area: placed;
+    margin-top: 0.625rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.125rem;
+    border-radius: var(--modus-wc-border-radius-sm, 0.25rem) var(--modus-wc-border-radius-sm, 0.25rem) 0 0;
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-col-fulfillment {
+    grid-area: fulfillment;
+    padding-top: 0.125rem;
+    padding-bottom: 0.5rem;
+    border-radius: 0 0 var(--modus-wc-border-radius-sm, 0.25rem) var(--modus-wc-border-radius-sm, 0.25rem);
+  }
+
+  .orders-table td.orders-col-placed .orders-table-field,
+  .orders-table td.orders-col-fulfillment .orders-table-field {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .orders-table td.orders-col-placed .orders-table-field-value,
+  .orders-table td.orders-col-fulfillment .orders-table-field-value {
+    min-width: 0;
+    text-align: right;
+  }
+
+  .orders-table td.orders-col-placed .orders-table-cell {
+    flex-direction: row;
+    justify-content: flex-end;
+    gap: 0.25rem;
+  }
+
+  .orders-table td.orders-col-placed .orders-table-primary,
+  .orders-table td.orders-col-fulfillment .orders-table-secondary {
+    font-size: var(--text-xs, 0.75rem);
+    font-weight: 500;
+    color: var(--orders-text);
+  }
+
+  .orders-table td.orders-col-placed .orders-table-secondary {
+    min-width: 0;
+    max-width: none;
+  }
+
+  .orders-table td.orders-col-placed .orders-table-secondary::before {
+    content: '· ';
+  }
+
+  /* Item / shipment counts live in the details drawer; the card keeps the route only. */
+  .orders-table td.orders-col-fulfillment .orders-table-primary {
+    display: none;
+  }
+
+  .orders-table td.orders-col-fulfillment .orders-table-secondary {
+    max-width: 100%;
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-table-num {
+    grid-area: net;
+    margin-top: 0.75rem;
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-table-invoice-col {
+    grid-area: invoice;
+    justify-self: start;
+    margin-top: 0.75rem;
+    text-align: left;
+  }
+
+  .orders-table td.orders-table-num .orders-table-field,
+  .orders-table td.orders-table-invoice-col .orders-table-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .orders-table td.orders-table-invoice-col .orders-table-field {
+    align-items: flex-start;
+  }
+
+  .orders-table td.orders-table-num .orders-table-cell {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.375rem;
+    row-gap: 0;
+  }
+
+  .orders-table td.orders-table-num .orders-table-secondary {
+    max-width: none;
+    overflow: visible;
+  }
+
+  .orders-table table.modus-wc-table tbody td.orders-table-actions-col {
+    grid-area: actions;
+    align-self: start;
+    margin: -0.375rem -0.625rem 0 0;
+  }
+
+  .orders-table-mobile-label {
+    display: block;
+    flex-shrink: 0;
+    font-size: var(--text-xs, 0.75rem);
+    font-weight: 500;
+    color: var(--orders-text-secondary);
+  }
+
+  .orders-table-actions modus-wc-dropdown-menu {
+    background-color: transparent;
+  }
+
+  .orders-table-actions modus-wc-dropdown-menu .modus-wc-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Pending Approvals — ledger on md+, compact cards below md (matches placed orders). */
+@media (min-width: 768px) {
+  .pending-approvals-table {
+    overflow-x: auto;
+  }
+
+  .pending-approvals-table table.modus-wc-table {
+    min-width: 56rem;
+  }
+
+  .pending-approvals-table table.modus-wc-table tbody tr {
+    min-height: 2.75rem;
+  }
+}
+
+.pending-approvals-table .pending-approvals-num {
+  text-align: right;
+}
+
+.pending-approvals-cell,
+.pending-approvals-details-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.pending-approvals-primary {
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 400;
+  color: var(--orders-text);
+  white-space: nowrap;
+}
+
+.pending-approvals-table .pending-col-request .pending-approvals-primary {
+  font-weight: 600;
+}
+
+.pending-approvals-secondary {
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--orders-text-secondary);
+}
+
+.pending-approvals-destination {
+  max-width: 16rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pending-approvals-pricing-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.125rem;
+}
+
+.pending-approvals-original {
+  color: var(--orders-text-secondary);
+  text-decoration: line-through;
+}
+
+.pending-approvals-savings {
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  color: var(--orders-paid-text);
+}
+
+.pending-approvals-expired-note {
+  color: var(--orders-overdue-text);
+  font-weight: 600;
+}
+
+.pending-approvals-reviewer-note {
+  margin: 0.375rem 0 0;
+  padding: 0.375rem 0.5rem;
+  font-size: var(--text-xs, 0.75rem);
+  line-height: 1.35;
+  color: var(--orders-text);
+  background-color: var(--orders-header-bg);
+  border: 1px solid var(--orders-divider);
+  border-radius: var(--modus-wc-border-radius-sm, 0.25rem);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.pending-approvals-reviewer-note-label {
+  font-weight: 600;
+  color: var(--orders-text);
+}
+
+.pending-approvals-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+.pending-approvals-actions modus-wc-dropdown-menu {
+  --modus-wc-dropdown-menu-offset: 4px;
+}
+
+.pending-approvals-actions > modus-wc-button {
+  flex-shrink: 0;
+}
+
+.pending-approvals-actions button.modus-wc-btn.pending-approvals-primary-action {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.pending-approvals-actions-col {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* Mobile: dedicated React cards (see PendingApprovalMobileCard.tsx). Desktop: table below. */
+.pending-approvals-mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pending-approval-mobile-card {
+  margin-bottom: 0;
+}
+
+.pending-approval-mobile-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  text-align: left;
+}
+
+.pending-approval-mobile-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pending-approval-mobile-card__meta {
+  margin-top: 0.125rem;
+}
+
+.pending-approval-mobile-card__finance-label {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--modus-wc-color-base-content-low-contrast);
+  margin-bottom: 0.125rem;
+}
+
+.pending-approval-mobile-card__finance-label--muted {
+  opacity: 0.85;
+}
+
+.pending-approval-mobile-card__finance {
+  padding: 0.75rem;
+  border-radius: var(--modus-wc-border-radius-md, 0.5rem);
+  border: 1px solid var(--modus-wc-color-base-200);
+  background-color: var(--modus-wc-color-base-100);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pending-approval-mobile-card__finance-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pending-approval-mobile-card__finance-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.pending-approval-mobile-card__original {
+  text-decoration: line-through;
+}
+
+.pending-approval-mobile-card__savings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--modus-wc-color-base-200);
+}
+
+.pending-approval-mobile-card__actions {
+  padding-top: 0.25rem;
+}
+
+@media (min-width: 768px) {
+  .pending-approvals-mobile-list {
+    display: none;
+  }
 }
 
 .order-confirmation-details-card {
@@ -996,6 +1942,79 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
 
 .shipment-group-toggle {
   margin-top: 0.5rem;
+}
+
+.manifest-mobile-label {
+  display: none;
+}
+
+/* Below md: each manifest line becomes a stacked card (item on top, label / value rows below). */
+@media (max-width: 767px) {
+  .shipment-group-table table.modus-wc-table {
+    min-width: 0;
+  }
+
+  .shipment-group-table table.modus-wc-table thead {
+    display: none;
+  }
+
+  .shipment-group-table table.modus-wc-table,
+  .shipment-group-table table.modus-wc-table tbody,
+  .shipment-group-table table.modus-wc-table tbody tr,
+  .shipment-group-table table.modus-wc-table tbody td {
+    display: block;
+    width: 100%;
+  }
+
+  .shipment-group-table table.modus-wc-table tbody tr,
+  .shipment-group-table table.modus-wc-table tbody tr:nth-child(odd),
+  .shipment-group-table table.modus-wc-table tbody tr:nth-child(even) {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--modus-wc-color-base-200);
+    border-radius: var(--modus-wc-border-radius-md, 0.5rem);
+    background-color: var(--modus-wc-color-base-page);
+  }
+
+  .shipment-group-table table.modus-wc-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .shipment-group-table table.modus-wc-table tbody td {
+    padding: 0.375rem 0;
+    border: 0;
+    background-color: transparent;
+    text-align: left;
+  }
+
+  .shipment-group-table table.modus-wc-table tbody td.manifest-item-col {
+    padding: 0 0 0.625rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--modus-wc-color-base-200);
+  }
+
+  .shipment-group-table .manifest-item-thumb {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .shipment-group-table .manifest-item-title {
+    white-space: normal;
+  }
+
+  .manifest-field {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .manifest-mobile-label {
+    display: block;
+    font-size: var(--text-xs, 0.75rem);
+    font-weight: 500;
+    color: var(--modus-wc-color-base-content-low-contrast);
+  }
 }
 
 @media (min-width: 1024px) {
@@ -2109,18 +3128,25 @@ button.cart-text-link.modus-wc-btn:hover {
   color: var(--modus-wc-color-base-content);
 }
 
-.cart-bom-row .cart-bom-row-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-weight: 500;
-  color: var(--modus-wc-color-primary);
-  text-decoration: none;
+/* Orderable component — same in-app link treatment as the parent product title */
+.cart-bom-row a.product-title-link.cart-bom-row-link {
+  display: inline;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.cart-bom-row .cart-bom-row-link:hover,
-.cart-bom-row .cart-bom-row-link:focus-visible {
-  text-decoration: underline;
+.cart-bom-row-meta {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Explains why read-only components are not links */
+.cart-bom-row-readonly {
+  font-size: 11px;
+  color: var(--modus-wc-color-base-content-low-contrast);
+  white-space: nowrap;
 }
 
 .cart-bom-row-qty {
@@ -2855,12 +3881,36 @@ modus-wc-card.product-card-host {
   gap: 0.75rem;
 }
 
-.order-macro-actions {
+.order-macro-actions-bar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.5rem;
+  width: 100%;
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--modus-wc-color-base-200);
+}
+
+.order-macro-actions-bar modus-wc-button.order-macro-primary-action {
+  flex: 1;
+  min-width: 0;
+}
+
+.order-macro-actions-bar .order-macro-overflow-menu {
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .order-macro-actions-bar modus-wc-button.order-macro-primary-action .modus-wc-btn {
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .order-macro-actions-bar .order-macro-overflow-menu .modus-wc-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .product-thumb-strip {
@@ -2902,7 +3952,7 @@ modus-wc-card.product-card-host {
 /* Order detail slide-over (wider than cart rail) */
 .order-detail-panel-viewport {
   position: fixed;
-  top: 4rem;
+  top: var(--app-header-height);
   right: 0;
   bottom: 0;
   left: 0;
@@ -2913,7 +3963,7 @@ modus-wc-card.product-card-host {
 
 .order-detail-panel-viewport modus-wc-utility-panel {
   pointer-events: auto;
-  --modus-wc-utility-panel-width: min(32rem, 100vw);
+  --modus-wc-utility-panel-width: min(600px, 100vw);
 }
 
 .order-line-table-head {
@@ -2981,44 +4031,187 @@ modus-wc-card.product-card-host {
   padding-block: var(--modus-wc-spacing-md, 0.75rem);
 }
 
-.order-detail-eyebrow {
-  font-size: var(--text-xs, 0.75rem);
-  font-weight: 600;
-  color: var(--modus-wc-color-base-content-low-contrast);
-}
-
-.order-detail-eyebrow[hidden] {
-  display: none;
-}
-
-.order-detail-header .modus-wc-typography {
-  margin-bottom: 0;
-}
-
-.order-detail-header modus-wc-button {
-  align-self: flex-start;
-}
-
-.order-detail-tracking {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin: 0.5rem 0 0;
-  padding: 0.5rem 0 0;
-  list-style: none;
-  border-top: 1px solid var(--modus-wc-color-base-200);
-  font-size: var(--text-sm, 0.875rem);
-}
-
-.order-detail-tracking li {
+/* Zone 1 — header */
+.order-detail-eyebrow-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 
-.order-detail-tracking-label {
-  color: var(--modus-wc-color-base-content-low-contrast);
+.order-detail-eyebrow-row[hidden],
+.order-detail-actions[hidden],
+.order-detail-footer > [hidden] {
+  display: none !important;
+}
+
+.order-detail-eyebrow {
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--orders-text-sub);
+}
+
+.order-detail-eyebrow-row .orders-status {
+  font-size: var(--text-xs, 0.75rem);
+}
+
+.order-detail-header .modus-wc-typography {
+  margin-bottom: 0;
+}
+
+.order-detail-header .order-detail-title {
+  color: var(--orders-text);
+}
+
+.order-detail-meta,
+.order-detail-muted {
+  color: var(--orders-text-sub);
+}
+
+.order-detail-header modus-wc-button {
+  align-self: flex-start;
+}
+
+/* Zone 2 — compact utility strip */
+.order-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.order-detail-actions modus-wc-button .modus-wc-btn {
+  height: 2.25rem;
+  min-height: 2.25rem;
+  gap: 0.375rem;
+  border-color: var(--orders-border);
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--orders-text);
+}
+
+.order-detail-actions .order-detail-actions-end {
+  margin-left: auto;
+}
+
+.order-detail-actions .order-detail-actions-reorder .modus-wc-btn.modus-wc-btn-outline {
+  color: var(--orders-blue);
+}
+
+.order-detail-actions modus-wc-button .modus-wc-btn.modus-wc-btn-outline:hover {
+  background-color: var(--orders-header-bg);
+}
+
+.order-detail-header .order-detail-status-chip {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--orders-divider);
+  border-radius: var(--modus-wc-border-radius-sm, 0.125rem);
+  background-color: var(--orders-header-bg);
+  font-weight: 600;
+  color: var(--orders-text);
+}
+
+/* Zone 3 — hold alert + shipment cards */
+.order-detail-panel .order-detail-hold-alert {
+  background-color: var(--orders-hold-bg);
+  border: 1px solid var(--orders-hold-accent);
+  color: var(--orders-text);
+}
+
+.order-detail-panel .order-detail-hold-alert modus-wc-icon {
+  color: var(--orders-hold-accent);
+}
+
+.order-shipment-card {
+  overflow: hidden;
+  border: 1px solid var(--orders-divider);
+  border-radius: var(--modus-wc-border-radius-md, 0.25rem);
+  background-color: var(--orders-surface);
+}
+
+.order-shipment-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--orders-divider);
+  background-color: var(--orders-header-bg);
+  color: var(--orders-text);
+}
+
+.order-shipment-card-head .modus-wc-typography {
+  margin-bottom: 0;
+}
+
+.order-shipment-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.order-shipment-card-title .orders-status,
+.order-shipment-carrier {
+  font-size: 0.6875rem;
+}
+
+.order-shipment-carrier {
+  font-weight: 500;
+  color: var(--orders-text-sub);
+}
+
+/* Origin and ship-to are distinct sites — never collapse them into one field. */
+.order-shipment-route {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.625rem;
+  border: 1px solid var(--orders-divider);
+  border-radius: var(--modus-wc-border-radius-sm, 0.125rem);
+  background-color: var(--orders-surface);
+  font-size: var(--text-xs, 0.75rem);
+}
+
+.order-shipment-route dt {
+  margin-bottom: 0.125rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--orders-text-sub);
+}
+
+.order-shipment-route dd {
+  margin: 0;
+  font-weight: 500;
+  color: var(--orders-text);
+  overflow-wrap: anywhere;
+}
+
+.order-shipment-route-address {
+  display: block;
+  font-weight: 400;
+  color: var(--orders-text-sub);
+}
+
+.order-shipment-transit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding-top: 0.25rem;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--orders-text-sub);
+}
+
+.order-shipment-transit strong {
+  font-weight: 500;
+  color: var(--orders-text);
 }
 
 .order-detail-tracking-link {
@@ -3026,7 +4219,7 @@ modus-wc-card.product-card-host {
   align-items: center;
   gap: 0.25rem;
   font-weight: 600;
-  color: var(--modus-wc-color-primary);
+  color: var(--orders-blue);
   text-decoration: none;
 }
 
@@ -3035,23 +4228,186 @@ modus-wc-card.product-card-host {
   text-decoration: underline;
 }
 
-.order-shipment-group {
+/* Zone 4 — line items + financial summary */
+.order-detail-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-detail-line {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--orders-divider);
+  color: var(--orders-text);
 }
 
-.order-shipment-items {
+.order-detail-line:last-child {
+  border-bottom: 0;
+}
+
+.order-detail-line-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.order-detail-line-main {
+  align-items: center;
+}
+
+.order-detail-line-thumb {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--orders-divider);
+  border-radius: var(--modus-wc-border-radius-sm, 0.125rem);
+  background-color: var(--orders-header-bg);
+  font-size: 0.625rem;
+  color: var(--orders-text-secondary);
+}
+
+.order-detail-line-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.order-detail-line-title {
+  min-width: 0;
+}
+
+.order-detail-line .modus-wc-typography {
+  margin-bottom: 0;
+}
+
+.order-detail-line .orders-status {
+  font-size: var(--text-xs, 0.75rem);
+}
+
+.order-detail-line-price {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin: 0.25rem 0 0;
-  padding: 0 0 0 1.25rem;
-  list-style: disc;
+  align-items: flex-end;
+  gap: 0.125rem;
+  flex-shrink: 0;
+  text-align: right;
 }
 
-.order-shipment-items > li {
+.order-shipment-more {
+  border-top: 1px solid var(--orders-divider);
+  background-color: color-mix(in srgb, var(--orders-header-bg) 60%, transparent);
+}
+
+.order-shipment-more .order-shipment-more-btn {
+  border-radius: 0;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  color: var(--orders-blue);
+}
+
+.order-shipment-more .order-shipment-more-btn:hover {
+  background-color: var(--orders-header-bg);
+}
+
+.order-detail-summary {
+  padding: 1rem;
+  border: 1px solid var(--orders-divider);
+  border-radius: var(--modus-wc-border-radius-md, 0.25rem);
+  background-color: var(--orders-header-bg);
+  color: var(--orders-text);
+  font-size: var(--text-xs, 0.75rem);
+}
+
+.order-detail-summary .order-detail-summary-discount dt,
+.order-detail-summary .order-detail-summary-discount dd {
+  font-weight: 500;
+  color: var(--orders-green);
+}
+
+.order-detail-summary dl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
   margin: 0;
+}
+
+.order-detail-summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.order-detail-summary dt {
+  color: var(--orders-text-sub);
+}
+
+.order-detail-summary dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-detail-summary .order-detail-summary-total {
+  margin-top: 0.25rem;
+  padding-top: 0.5rem;
+  align-items: baseline;
+  border-top: 1px solid var(--orders-border);
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 700;
+}
+
+.order-detail-summary .order-detail-summary-total dt {
+  color: var(--orders-text);
+}
+
+/* Zone 5 — slim footer */
+.order-detail-footer {
+  width: 100%;
+}
+
+.order-detail-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.order-detail-footer-row modus-wc-button .modus-wc-btn {
+  gap: 0.375rem;
+}
+
+.order-detail-audit-link .modus-wc-btn.modus-wc-btn-borderless {
+  font-weight: 500;
+  color: var(--orders-text-sub);
+}
+
+.order-detail-audit-link .modus-wc-btn.modus-wc-btn-borderless:hover,
+.order-detail-audit-link .modus-wc-btn.modus-wc-btn-borderless:focus-visible {
+  background-color: transparent;
+  color: var(--orders-text);
+}
+
+/* Sticky support footer — the panel keeps it pinned below the scrolling body. */
+.modus-wc-utility-panel.order-detail-panel .modus-wc-utility-panel-content .modus-wc-utility-panel-footer {
+  border-top: 1px solid var(--orders-divider);
+  background-color: var(--orders-header-bg);
+}
+
+@media (max-width: 479px) {
+  .order-shipment-route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-detail-actions .order-detail-actions-end {
+    margin-left: 0;
+  }
 }
 
 /* ============================================================================
@@ -3088,7 +4444,7 @@ modus-wc-card.product-card-host {
   align-items: center;
   gap: 0.75rem;
   position: sticky;
-  top: 4rem;
+  top: var(--app-header-height);
   z-index: 20;
   margin-inline: calc(-1 * var(--page-margin, 1rem));
   padding: 0.75rem var(--page-margin, 1rem);
@@ -3246,7 +4602,7 @@ modus-wc-card.product-card-host {
 .shop-filter-drawer-viewport {
   position: fixed;
   inset: 0;
-  top: 4rem;
+  top: var(--app-header-height);
   z-index: 45;
   pointer-events: none;
 }
@@ -3418,12 +4774,6 @@ modus-wc-card.product-card-host {
   width: 100%;
 }
 
-@media (max-width: 639px) {
-  .app-navbar-search {
-    width: clamp(7rem, 40vw, 12rem);
-  }
-}
-
 /* Navbar profile menu — panel portals to <body> (outside navbar layout) */
 .profile-menu {
   display: flex;
@@ -3507,6 +4857,98 @@ modus-wc-card.product-card-host {
   border-radius: 9999px;
 }
 
+/* Reorder confirmation toast — fixed dark surface in both themes, fades out at the 3s mark */
+.reorder-toast-region {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+}
+
+.reorder-toast-region modus-wc-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+}
+
+.reorder-toast-region .reorder-toast-host {
+  position: static;
+  inset: auto;
+  transform: none;
+  padding: 0;
+  pointer-events: auto;
+}
+
+.reorder-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--modus-wc-color-gray-7);
+  border-radius: var(--modus-wc-border-radius-md, 0.375rem);
+  background-color: var(--modus-wc-color-trimble-gray);
+  color: var(--modus-wc-color-white);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.25), 0 4px 6px -4px rgb(0 0 0 / 0.2);
+  white-space: nowrap;
+  animation: reorder-toast-life 3000ms ease forwards;
+}
+
+.reorder-toast__icon,
+.reorder-toast modus-wc-icon.reorder-toast__icon {
+  flex-shrink: 0;
+  color: var(--modus-wc-color-green);
+}
+
+.reorder-toast__message,
+.reorder-toast .modus-wc-typography {
+  margin-bottom: 0 !important;
+  color: var(--modus-wc-color-white);
+  font-weight: 500;
+}
+
+.reorder-toast modus-wc-button button.modus-wc-btn {
+  color: var(--modus-wc-color-white);
+  margin-right: -0.375rem;
+}
+
+.reorder-toast modus-wc-button button.modus-wc-btn:hover {
+  background-color: var(--modus-wc-color-gray-7);
+}
+
+@keyframes reorder-toast-life {
+  0% {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  8%,
+  85% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reorder-toast {
+    animation: none;
+  }
+}
+
+/* Discontinued cart line — error state: red border on the normal card surface */
+.cart-line-card--discontinued,
+modus-wc-card.cart-line-card--discontinued {
+  width: 100%;
+}
+
+/* customClass lands on the inner article, not the host */
+modus-wc-card article.modus-wc-card.cart-line-card--discontinued.modus-wc-card-bordered {
+  border: 1px solid var(--modus-wc-color-error);
+}
+
 /* Cart-level price change alert */
 .cart-price-change-alert {
   width: 100%;
@@ -3553,15 +4995,59 @@ modus-wc-card.product-card-host {
   color: var(--modus-wc-color-base-content);
 }
 
-/* Discontinued cart line — error state: red border on the normal card surface */
-.cart-line-card--discontinued,
-modus-wc-card.cart-line-card--discontinued {
-  width: 100%;
+/* Order detail drawer — per-line reorder action */
+.order-detail-line-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
-/* customClass lands on the inner article, not the host */
-modus-wc-card article.modus-wc-card.cart-line-card--discontinued.modus-wc-card-bordered {
-  border: 1px solid var(--modus-wc-color-error);
+/* Reorder collision modal */
+.reorder-modal__muted,
+.reorder-modal__muted .modus-wc-typography {
+  color: var(--modus-wc-color-base-content-low-contrast);
+}
+
+.reorder-modal__strong {
+  font-weight: 600;
+  color: var(--modus-wc-color-base-content);
+}
+
+.reorder-drift-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--modus-wc-color-yellow-dark);
+  border-radius: var(--modus-wc-border-radius-md, 0.25rem);
+  background-color: var(--modus-wc-color-yellow-pale);
+  color: var(--modus-wc-color-trimble-gray);
+}
+
+.reorder-drift-notice[hidden] {
+  display: none;
+}
+
+.reorder-drift-notice modus-wc-icon {
+  flex-shrink: 0;
+  color: var(--modus-wc-color-yellow-dark);
+}
+
+.reorder-drift-notice .modus-wc-typography {
+  color: var(--modus-wc-color-trimble-gray);
+}
+
+.reorder-drift-notice__title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reorder-drift-notice__list {
+  margin: 0;
+  padding-left: 2.75rem;
+  list-style: disc;
+  font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .qty-stepper--disabled {

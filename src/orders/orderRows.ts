@@ -8,7 +8,7 @@ import type {
   OrderRowData,
   OrderStatus,
 } from '../types/order';
-import { resolveOrderShipments } from './shipments';
+import { resolveOrderShipments, shipmentOrigin } from './shipments';
 import type { OrderShipment, PlacedOrder } from './types';
 
 const STATUS_LABELS: Record<OrderStatus, LogisticsStatus> = {
@@ -20,7 +20,7 @@ const STATUS_LABELS: Record<OrderStatus, LogisticsStatus> = {
   ON_HOLD_SHIPPING: 'On hold',
   ON_HOLD_CREDIT: 'On hold',
   ON_HOLD_EEUC: 'On hold',
-  CANCELLED: 'Cancelled',
+  CANCELLED: 'On hold',
 };
 
 const HOLD_REASONS: Partial<Record<OrderStatus, OrderHoldReason>> = {
@@ -82,9 +82,29 @@ export function carrierTrackingUrl(
   return null;
 }
 
+export type LogisticsStatusTone =
+  | 'shipped'
+  | 'transit'
+  | 'processing'
+  | 'submitted'
+  | 'cancelled'
+  | 'hold';
+
+/** Status glyph (solid Modus icon) + CSS tone shared by the table and detail drawer. */
+export const LOGISTICS_STATUS_GLYPHS: Record<
+  LogisticsStatus,
+  { tone: LogisticsStatusTone; icon: string }
+> = {
+  Shipped: { tone: 'shipped', icon: 'check_circle' },
+  'In transit': { tone: 'transit', icon: 'delivery_truck' },
+  Processing: { tone: 'processing', icon: 'hourglass' },
+  'Order submitted': { tone: 'submitted', icon: 'clipboard' },
+  'On hold': { tone: 'hold', icon: 'alert' },
+};
+
 export function toOrderRowData(order: Order, placed: PlacedOrder): OrderRowData {
   const shipments = resolveOrderShipments(placed);
-  const warehouses = distinct(shipments.map((s) => s.shipTo.label));
+  const warehouses = distinct(shipments.map(shipmentOrigin));
   const carriers = distinct(shipments.map((s) => s.carrier));
   const { invoiceStatus } = order;
   const isCancelled = order.status === 'CANCELLED';
@@ -117,7 +137,7 @@ export function toOrderRowData(order: Order, placed: PlacedOrder): OrderRowData 
     invoiceDueDate: due ? formatDueDate(due) : undefined,
     daysOverdue: due && invoiceStatus === 'Overdue' ? daysPastDue(due) : undefined,
     netTotal: order.totalNetPrice,
-    paymentTerms: BILLING_ACCOUNT.paymentTerms,
+    paymentTerms: order.paymentTerms ?? BILLING_ACCOUNT.paymentTerms,
     hasSpecialRequest: Boolean(order.hasSpecialInstructions),
     specialRequestNote: order.specialInstructionsText?.trim() || undefined,
     trackingNumber: tracked?.trackingNumber ?? order.trackingNumber,
@@ -144,8 +164,6 @@ export function logisticsStatusTone(
         color: row.holdReason === 'Compliance review' ? 'danger' : 'warning',
         icon: 'alert',
       };
-    case 'Cancelled':
-      return { color: 'tertiary', icon: 'cancel_circle' };
   }
 }
 

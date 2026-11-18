@@ -23,7 +23,7 @@ type ProfileMenuEntry = {
 
 const ACCOUNT_ENTRIES: ProfileMenuEntry[] = [
   { value: 'account', label: 'My account', icon: 'person' },
-  { value: 'orders', label: 'Orders', icon: 'package', path: '/account/orders?tab=pending' },
+  { value: 'orders', label: 'Orders', icon: 'package', path: '/account/orders' },
   { value: 'favorites', label: 'Favorites', icon: 'heart' },
   { value: 'saved-lists', label: 'Saved lists', icon: 'list_bulleted' },
 ];

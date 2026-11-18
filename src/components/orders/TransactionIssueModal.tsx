@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   ModusWcButton,
-  ModusWcIcon,
   ModusWcModal,
   ModusWcTextInput,
+  ModusWcTextarea,
   ModusWcTypography,
 } from '@trimble-oss/moduswebcomponents-react';
 import { readInputString } from '../../utils/modusFormEvents';
@@ -19,6 +19,8 @@ export const closeTransactionIssueModal = () => dialog()?.close();
 type TransactionIssueModalProps = {
   salesOrderNumber: string;
   dealerPoNumber?: string;
+  /** Bumped by the parent each time the dialog is opened so the form resets. */
+  openGeneration?: number;
   onSubmit?: (payload: {
     salesOrderNumber: string;
     dealerPoNumber?: string;
@@ -29,22 +31,33 @@ type TransactionIssueModalProps = {
 export default function TransactionIssueModal({
   salesOrderNumber,
   dealerPoNumber = '',
+  openGeneration = 0,
   onSubmit,
 }: TransactionIssueModalProps) {
   const [summary, setSummary] = useState('');
+  const canSubmit = summary.trim().length > 0;
 
   useEffect(() => {
-    setSummary(
-      `Issue with sales order ${salesOrderNumber}${dealerPoNumber ? ` (PO ${dealerPoNumber})` : ''}: `
-    );
-  }, [salesOrderNumber, dealerPoNumber]);
+    setSummary('');
+  }, [salesOrderNumber, dealerPoNumber, openGeneration]);
+
+  useEffect(() => {
+    const el = dialog();
+    if (!el) return;
+    const onClose = () => setSummary('');
+    el.addEventListener('close', onClose);
+    return () => el.removeEventListener('close', onClose);
+  }, []);
 
   const handleSubmit = () => {
+    if (!canSubmit) return;
+    const trimmed = summary.trim();
     onSubmit?.({
       salesOrderNumber,
       dealerPoNumber: dealerPoNumber || undefined,
-      summary: summary.trim(),
+      summary: trimmed,
     });
+    setSummary('');
     closeTransactionIssueModal();
   };
 
@@ -54,47 +67,43 @@ export default function TransactionIssueModal({
       backdrop="default"
       position="center"
       showClose
-      aria-label="Report transaction issue"
+      customClass="transaction-issue-modal"
+      aria-label="Report issue"
     >
       <div slot="header">
         <ModusWcTypography
           hierarchy="h2"
           size="lg"
           weight="semibold"
-          label="Report transaction issue"
+          label="Report issue"
         />
       </div>
 
-      <div slot="content" className="flex flex-col gap-3">
+      <div slot="content" className="transaction-issue-modal__body flex flex-col gap-3">
         <ModusWcTextInput
           size="sm"
-          label="Sales order"
+          label="Order number"
           value={salesOrderNumber}
           disabled
-          aria-label="Sales order number"
+          aria-label="Order number"
         />
-        {dealerPoNumber ? (
-          <ModusWcTextInput
-            size="sm"
-            label="Dealer PO"
-            value={dealerPoNumber}
-            disabled
-            aria-label="Dealer PO number"
-          />
-        ) : null}
         <ModusWcTextInput
           size="sm"
-          label="Issue summary"
-          value={summary}
-          required
-          aria-label="Describe the transaction issue"
-          onInputChange={(e: CustomEvent) => setSummary(readInputString(e))}
+          label="Dealer PO number"
+          value={dealerPoNumber}
+          disabled
+          aria-label="Dealer PO number"
         />
-        <ModusWcTypography
-          hierarchy="p"
-          size="xs"
-          customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-          label="Trimble Dealer Support will respond using your TID on file. This prototype does not send email."
+        <ModusWcTextarea
+          key={`issue-summary-${salesOrderNumber}-${openGeneration}`}
+          size="sm"
+          label="Issue summary"
+          required
+          rows={4}
+          value={summary}
+          placeholder="Describe what went wrong with this order"
+          aria-label="Issue summary"
+          onInputChange={(e: CustomEvent) => setSummary(readInputString(e))}
         />
       </div>
 
@@ -111,10 +120,9 @@ export default function TransactionIssueModal({
           color="primary"
           variant="filled"
           size="sm"
-          disabled={!summary.trim()}
+          disabled={!canSubmit}
           onButtonClick={handleSubmit}
         >
-          <ModusWcIcon name="email" size="xs" decorative />
           Submit request
         </ModusWcButton>
       </div>

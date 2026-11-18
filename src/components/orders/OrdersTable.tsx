@@ -6,7 +6,7 @@ import {
   downloadableDocumentKind,
   invoiceDownloadLabel,
   invoiceStatePresentation,
-  logisticsStatusTone,
+  LOGISTICS_STATUS_GLYPHS,
 } from '../../orders/orderRows';
 import type { InvoiceDocumentKind, OrderRowData } from '../../types/order';
 
@@ -46,18 +46,6 @@ function icon(name: string, size = 'xs', variant?: string): HTMLElement {
   return node;
 }
 
-function badge(label: string, color: string, iconName?: string): HTMLElement {
-  const node = modus('modus-wc-badge', {
-    variant: 'filled',
-    color,
-    size: 'sm',
-    'custom-class': 'orders-table-badge',
-  });
-  if (iconName) node.append(icon(iconName, 'xs', 'solid'));
-  node.append(label);
-  return node;
-}
-
 function twoLine(primary: string | Node, secondary: string, primaryClass = ''): HTMLElement {
   const wrap = el('div', 'orders-table-cell');
   const top = el('div', `orders-table-primary ${primaryClass}`.trim());
@@ -77,36 +65,76 @@ function formatPlacedDate(iso: string): string {
       });
 }
 
-const PACKOUT_STATUSES = new Set(['Shipped', 'In transit']);
+/** Glyph + neutral text; holds add the reason underneath. */
+function renderLogisticsStatus(order: OrderRowData): HTMLElement {
+  const { tone, icon: glyph } = LOGISTICS_STATUS_GLYPHS[order.logisticsStatus];
+  const status = el('span', `orders-status orders-status--${tone}`);
+  const mark = icon(glyph, 'xs', 'solid');
+  mark.classList.add('orders-status-glyph');
+  status.append(mark, el('span', undefined, order.logisticsStatus));
+  if (order.logisticsStatus !== 'On hold' || !order.holdReason) return status;
 
-/** PRD invoice status badge, or "Pending shipment" when the order has not been invoiced yet. */
+  const cell = el('div', 'orders-status-hold');
+  cell.append(status, el('span', 'orders-status-hold-reason', order.holdReason));
+  return cell;
+}
+
+type InvoicePillTone = 'open' | 'paid' | 'overdue' | 'void';
+
+const INVOICE_PILL_TONES: Record<NonNullable<OrderRowData['invoiceStatus']>, InvoicePillTone> = {
+  Open: 'open',
+  Paid: 'paid',
+  Overdue: 'overdue',
+  Cancelled: 'void',
+};
+
+const INVOICE_BADGE_COLORS: Record<
+  NonNullable<OrderRowData['invoiceStatus']>,
+  'warning' | 'success' | 'danger' | 'tertiary'
+> = {
+  Open: 'warning',
+  Paid: 'success',
+  Overdue: 'danger',
+  Cancelled: 'tertiary',
+};
+
+/** Modus outlined badges; due dates and descriptions live in the tooltip. */
 function renderInvoiceStatus(order: OrderRowData): HTMLElement {
-  if (!order.invoiceStatus) {
-    const pending = modus('modus-wc-badge', {
-      variant: 'outlined',
-      color: 'primary',
-      size: 'sm',
-      'custom-class': 'orders-table-badge',
-    });
-    pending.title =
-      'Official tax invoice is generated upon warehouse shipment. Download the proforma for internal PO reconciliation.';
-    pending.append(icon('hourglass', 'xs', 'solid'), 'Pending shipment');
-    return pending;
-  }
-
-  const tone = invoiceStatePresentation({ ...order, invoiceStatus: order.invoiceStatus });
-  const node = modus('modus-wc-badge', {
-    variant: tone.variant,
-    color: tone.color,
+  const invoiceStatus = order.invoiceStatus ?? 'Open';
+  const presentation = invoiceStatePresentation({ ...order, invoiceStatus });
+  const tone = INVOICE_PILL_TONES[invoiceStatus];
+  const pill = modus('modus-wc-badge', {
+    variant: 'outlined',
+    color: INVOICE_BADGE_COLORS[invoiceStatus],
     size: 'sm',
-    'custom-class':
-      order.invoiceStatus === 'Cancelled'
-        ? 'orders-table-badge orders-table-badge--void'
-        : 'orders-table-badge',
+    'custom-class': `orders-invoice-pill orders-invoice-pill--${tone}`,
   });
-  node.title = tone.description;
-  node.append(icon(tone.icon, 'xs', 'solid'), tone.label);
-  return node;
+  pill.append(invoiceStatus === 'Cancelled' ? 'Cancelled' : invoiceStatus);
+  const due =
+    invoiceStatus === 'Open' && order.invoiceDueDate
+      ? ` Due ${order.invoiceDueDate}.`
+      : '';
+  pill.title = `${presentation.description}${due}`;
+  return pill;
+}
+
+/**
+ * Column headers repeated inside each cell; visible only in the mobile card layout.
+ * Order / PO and Status form the card header, so they carry no label.
+ */
+const MOBILE_LABELS: Record<string, string> = {
+  placed: 'Placed',
+  fulfillment: 'Fulfillment',
+  netTotal: 'Net total',
+  invoice: 'Invoice',
+};
+
+function withMobileLabel(label: string, content: string | HTMLElement): HTMLElement {
+  const field = el('div', 'orders-table-field');
+  const value = el('div', 'orders-table-field-value');
+  value.append(content);
+  field.append(el('span', 'orders-table-mobile-label', label), value);
+  return field;
 }
 
 /** Keeps in-row controls from also triggering the row's open-details click. */
@@ -118,19 +146,28 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
   const call = <K extends keyof Handlers>(key: K) =>
     handlers.current[key] as NonNullable<Handlers[K]>;
 
-  return [
+  const columns: ITableColumn[] = [
     {
       id: 'order',
-      header: 'Order / PO number',
+      header: 'Order/PO number',
       accessor: 'salesOrderNumber',
+      className: 'orders-col-order',
       sortable: false,
       cellRenderer: (_v, row) => {
         const order = row as OrderRowData;
-        return twoLine(
-          order.salesOrderNumber,
-          `PO: ${order.dealerPoNumber}`,
-          'part-number'
-        );
+        const so = order.salesOrderNumber;
+        const link = modus('modus-wc-button', {
+          color: 'primary',
+          variant: 'borderless',
+          size: 'sm',
+          class: 'cart-text-link-host orders-so-link',
+          'custom-class': 'cart-text-link part-number',
+          'aria-label': `View details for ${so}`,
+        });
+        link.append(so);
+        link.addEventListener('click', stopRowClick);
+        link.addEventListener('buttonClick', () => call('onViewDetails')(so));
+        return twoLine(link, `PO: ${order.dealerPoNumber}`);
       },
     },
     {
@@ -138,6 +175,7 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
       header: 'Placed',
       accessor: 'placedDate',
       width: '9.5rem',
+      className: 'orders-col-placed',
       cellRenderer: (_v, row) => {
         const order = row as OrderRowData;
         const cell = twoLine(formatPlacedDate(order.placedDate), order.placedBy);
@@ -149,6 +187,8 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
       id: 'fulfillment',
       header: 'Fulfillment',
       accessor: 'totalItemCount',
+      className: 'orders-col-fulfillment',
+      width: '16rem',
       sortable: false,
       cellRenderer: (_v, row) => {
         const order = row as OrderRowData;
@@ -160,18 +200,14 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
             `${order.totalItemCount} ${order.totalItemCount === 1 ? 'item' : 'items'}`
           )
         );
-        if (order.logisticsStatus !== 'Cancelled') {
-          top.append(
-            el('span', 'orders-table-sep', '·'),
-            el(
-              'span',
-              order.shipmentCount > 1
-                ? 'orders-table-shipments orders-table-shipments--multi'
-                : 'orders-table-shipments',
-              `${order.shipmentCount} ${order.shipmentCount === 1 ? 'shipment' : 'shipments'}`
-            )
-          );
-        }
+        top.append(
+          el('span', 'orders-table-sep', '•'),
+          el(
+            'span',
+            'orders-table-shipments',
+            `${order.shipmentCount} ${order.shipmentCount === 1 ? 'shipment' : 'shipments'}`
+          )
+        );
 
         const route = el('div', 'orders-table-secondary');
         route.title = order.carrierSummary
@@ -191,18 +227,11 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
     },
     {
       id: 'status',
-      header: 'Status',
+      header: 'Order status',
       accessor: 'logisticsStatus',
-      width: '9.5rem',
-      cellRenderer: (_v, row) => {
-        const order = row as OrderRowData;
-        const tone = logisticsStatusTone(order);
-        const status = badge(order.logisticsStatus, tone.color, tone.icon);
-        if (!order.holdReason) return status;
-        const cell = el('div', 'orders-table-cell');
-        cell.append(status, el('div', 'orders-table-secondary', order.holdReason));
-        return cell;
-      },
+      width: '10rem',
+      className: 'orders-col-status',
+      cellRenderer: (_v, row) => renderLogisticsStatus(row as OrderRowData),
     },
     {
       id: 'netTotal',
@@ -212,14 +241,16 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
       className: 'orders-table-num',
       cellRenderer: (_v, row) => {
         const order = row as OrderRowData;
-        return twoLine(formatUsd(order.netTotal), order.paymentTerms, 'tabular-nums');
+        const total = el('span', 'orders-table-total tabular-nums', formatUsd(order.netTotal));
+        total.title = order.paymentTerms;
+        return total;
       },
     },
     {
       id: 'invoice',
-      header: 'Invoice',
+      header: 'Invoice status',
       accessor: 'invoiceStatus',
-      width: '11rem',
+      width: '8.5rem',
       sortable: false,
       className: 'orders-table-invoice-col',
       cellRenderer: (_v, row) => renderInvoiceStatus(row as OrderRowData),
@@ -228,7 +259,7 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
       id: 'actions',
       header: 'Actions',
       accessor: 'salesOrderNumber',
-      width: '11rem',
+      width: '5rem',
       sortable: false,
       className: 'orders-table-actions-col',
       cellRenderer: (_v, row) => {
@@ -237,25 +268,22 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
         const wrap = el('div', 'orders-table-actions');
         wrap.addEventListener('click', stopRowClick);
 
-        const view = modus('modus-wc-button', {
-          color: 'tertiary',
-          variant: 'outlined',
-          size: 'sm',
-          'custom-class': 'orders-table-btn',
-          'aria-label': `View details for ${so}`,
-        });
-        view.append('View details', icon('arrow_right'));
-        view.addEventListener('buttonClick', () => call('onViewDetails')(so));
-
         const menu = modus('modus-wc-dropdown-menu', {
           'button-aria-label': `More actions for ${so}`,
-          'button-variant': 'borderless',
+          'button-variant': 'filled',
           'button-color': 'tertiary',
           'button-size': 'sm',
           'button-shape': 'square',
           'menu-placement': 'bottom-end',
           'menu-strategy': 'fixed',
           'menu-size': 'sm',
+          'menu-bordered': 'true',
+          'custom-class': 'orders-table-more-menu',
+        });
+        menu.addEventListener('menuVisibilityChange', (event: Event) => {
+          const isVisible = (event as CustomEvent<{ isVisible: boolean }>).detail
+            ?.isVisible;
+          menu.classList.toggle('orders-table-more-menu--open', Boolean(isVisible));
         });
         const trigger = el('div');
         trigger.slot = 'button';
@@ -269,23 +297,15 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
           actions.push([
             'document',
             invoiceDownloadLabel(documentKind),
-            'file_type_pdf',
+            'download',
             () => call('onDownloadDocument')(so, documentKind),
           ]);
         }
         actions.push(['reorder', 'Reorder all items', 'refresh', () => call('onReorder')(so)]);
-        if (handlers.current.onPackout && PACKOUT_STATUSES.has(order.logisticsStatus)) {
-          actions.push([
-            'packout',
-            'Download pack-out list',
-            'clipboard',
-            () => handlers.current.onPackout?.(so),
-          ]);
-        }
         actions.push([
           'issue',
-          'Report transaction issue',
-          'chat',
+          'Report issue',
+          'comment_message',
           () => call('onReportIssue')(so),
         ]);
         for (const [value, label, iconName, run] of actions) {
@@ -301,11 +321,18 @@ function buildColumns(handlers: React.RefObject<Handlers>): ITableColumn[] {
         }
         menu.append(trigger, items);
 
-        wrap.append(view, menu);
+        wrap.append(menu);
         return wrap;
       },
     },
   ];
+
+  return columns.map((column) => {
+    const label = MOBILE_LABELS[column.id];
+    const render = column.cellRenderer;
+    if (!label || !render) return column;
+    return { ...column, cellRenderer: (value, row) => withMobileLabel(label, render(value, row)) };
+  });
 }
 
 /**
@@ -330,7 +357,6 @@ export default function OrdersTable({ orders, ...handlers }: OrdersTableProps) {
         data={orders as unknown as Record<string, unknown>[]}
         density="compact"
         hover
-        zebra
         sortable
         paginated={orders.length > PAGE_SIZE_OPTIONS[0]}
         pageSizeOptions={PAGE_SIZE_OPTIONS}

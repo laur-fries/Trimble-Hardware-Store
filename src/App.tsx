@@ -9,6 +9,7 @@ import YourOrdersPage from './pages/YourOrdersPage';
 import ProductDetailPage from './pages/ProductDetailPage';
 import { CartProvider } from './cart/CartContext';
 import { DaProvider } from './da/DaContext';
+import ReorderToast from './components/cart/ReorderToast';
 
 export default function App() {
   return (
@@ -34,6 +35,7 @@ export default function App() {
             />
           </Route>
         </Routes>
+        <ReorderToast />
       </DaProvider>
     </CartProvider>
   );

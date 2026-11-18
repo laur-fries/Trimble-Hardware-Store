@@ -8,6 +8,7 @@ import type {
   OrderStatus,
   InvoiceStatus,
 } from '../types/order';
+import { BILLING_ACCOUNT } from '../checkout/checkoutData';
 import type { PlacedOrder } from './types';
 import { resolveOrderShipments } from './shipments';
 
@@ -29,16 +30,10 @@ function mapLegacyStatus(order: PlacedOrder): OrderStatus {
 }
 
 /** Unshipped orders are not invoiced yet and have no invoice status. */
-function mapInvoiceStatus(
-  order: PlacedOrder,
-  status: OrderStatus
-): InvoiceStatus | undefined {
+function mapInvoiceStatus(order: PlacedOrder, status: OrderStatus): InvoiceStatus {
   if (order.invoiceStatus) return order.invoiceStatus;
   if (status === 'CANCELLED') return 'Cancelled';
-  if (status === 'DELIVERED' || status === 'SHIPPED' || status === 'IN_TRANSIT') {
-    return 'Open';
-  }
-  return undefined;
+  return 'Open';
 }
 
 function buildAuditTrail(order: PlacedOrder): {
@@ -181,6 +176,7 @@ export function mapPlacedOrderToOrder(order: PlacedOrder): Order {
     auditTrail,
     orderAuditEntries,
     sourcePlacedOrderId: order.id,
+    paymentTerms: order.paymentTerms ?? BILLING_ACCOUNT.paymentTerms,
   };
 }
 

@@ -17,32 +17,33 @@ import {
   isBomComponentSelectable,
   resolveBomComponents,
 } from '../../cart/bomHelpers';
+import { FREIGHT_TERMS } from '../../checkout/checkoutData';
+import { KPI_DISCOUNT_RATE, STANDARD_DEALER_DISCOUNT_RATE } from '../../cart/orderPricing';
 import type { DaRequest } from '../../da/types';
 import { mapPlacedOrderToOrder } from '../../orders/mapPlacedOrderToOrder';
-import {
-  DELIVERY_PENDING_SHIPPING_REVIEW,
-  formatOrderDeliveryLine,
-  orderDeliveryLines,
-} from '../../orders/orderDeliveryPresentation';
+import { shipmentDeliveryLabel } from '../../orders/orderDeliveryPresentation';
 import {
   carrierTrackingUrl,
   downloadableDocumentKind,
   invoiceDownloadLabel,
+  LOGISTICS_STATUS_GLYPHS,
   toOrderRowData,
   trackedShipments,
 } from '../../orders/orderRows';
-import { isShippingReviewHold } from '../../orders/orderStatusDisplay';
-import {
-  formatShipmentHeader,
-  resolveOrderShipments,
-} from '../../orders/shipments';
+import { resolveOrderShipments, shipmentOrigin } from '../../orders/shipments';
 import type {
   LineItem,
   OrderShipment,
   PendingDiscountRequest,
   PlacedOrder,
 } from '../../orders/types';
-import type { InvoiceDocumentKind, OrderLineItemRow } from '../../types/order';
+import type {
+  InvoiceDocumentKind,
+  LogisticsStatus,
+  Order,
+  OrderHoldReason,
+  OrderLineItemRow,
+} from '../../types/order';
 import SpecialShippingReviewPanel from './SpecialShippingReviewPanel';
 import { readInputString } from '../../utils/modusFormEvents';
 
@@ -68,6 +69,11 @@ type OrderDetailDrawerProps = {
   subject: OrderDetailSubject | null;
   onClose: () => void;
   onDownloadDocument?: (soNumber: string, kind: InvoiceDocumentKind) => void;
+  onPackout?: (soNumber: string) => void;
+  onReorder?: (soNumber: string) => void;
+  onReorderItem?: (soNumber: string, item: LineItem) => void;
+  onReportIssue?: (soNumber: string) => void;
+  onViewAuditLog?: (soNumber: string) => void;
   onSimulate?: (
     id: string,
     status: 'APPROVED' | 'DENIED' | 'COUNTER_OFFERED'
@@ -99,133 +105,162 @@ function pendingStatusBadge(status: PendingDiscountRequest['status']): {
   }
 }
 
-function ShipmentGroup({
-  shipment,
-  index,
-  total,
-  lineNumberOffset,
-}: {
-  shipment: OrderShipment;
-  index: number;
-  total: number;
-  lineNumberOffset: number;
-}) {
+const ITEMS_PREVIEW_COUNT = 5;
+
+const HOLD_COPY: Record<OrderHoldReason, { title: string; description: string }> = {
+  'Credit hold': {
+    title: 'Action required: Credit hold',
+    description:
+      'Fulfillment is paused until the account balance or credit limit is resolved. Settle overdue invoices or contact Trimble Credit Operations to release this order.',
+  },
+  'Compliance review': {
+    title: 'Action required: Export compliance review (EEUC)',
+    description:
+      'A signed End-User Export Compliance certificate is required before this order can ship. Send it to Trimble Trade Compliance to release the shipment.',
+  },
+  'Shipping review': {
+    title: 'Fulfillment paused for shipping review',
+    description:
+      'Trimble Operations is validating your non-standard shipping request before this order can ship.',
+  },
+};
+
+/** Dot + neutral text for routine states; tinted badge only for holds. */
+function StatusIndicator({ status, chip = false }: { status: LogisticsStatus; chip?: boolean }) {
+  const { tone, icon } = LOGISTICS_STATUS_GLYPHS[status];
   return (
-    <section
-      className="order-shipment-group"
-      aria-label={formatShipmentHeader(shipment, index, total)}
+    <span
+      className={`orders-status orders-status--${tone}${chip ? ' order-detail-status-chip' : ''}`}
     >
-      <div className="flex items-start gap-2">
-        <ModusWcIcon name="package" size="sm" decorative />
-        <ModusWcTypography
-          hierarchy="h3"
-          size="sm"
-          weight="semibold"
-          label={formatShipmentHeader(shipment, index, total)}
-        />
-      </div>
-
-      <ModusWcTypography
-        hierarchy="p"
-        size="sm"
-        customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-        label={
-          shipment.statusDetail
-            ? `${shipment.statusDetail} (${shipment.carrier})`
-            : shipment.carrier
-        }
+      <ModusWcIcon
+        name={icon}
+        size="xs"
+        variant="solid"
+        decorative
+        customClass="orders-status-glyph"
       />
-
-      <div className="flex flex-col gap-0.5">
-        <ModusWcTypography
-          hierarchy="p"
-          size="sm"
-          weight="semibold"
-          label={`Ship To: ${shipment.shipTo.label}`}
-        />
-        {shipment.shipTo.lines.map((line) => (
-          <ModusWcTypography
-            key={`${shipment.id}-addr-${line}`}
-            hierarchy="p"
-            size="xs"
-            customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-            label={line}
-          />
-        ))}
-      </div>
-
-      <ul
-        className="order-shipment-items"
-        aria-label={`Shipment ${index + 1} contents`}
-      >
-        {shipment.items.map((item, itemIndex) => {
-          const lineNo = lineNumberOffset + itemIndex + 1;
-          const noteSuffix = item.note ? ` [${item.note}]` : '';
-          return (
-            <li key={`${shipment.id}-${item.partNumber}-${itemIndex}`}>
-              <ModusWcTypography
-                hierarchy="p"
-                size="sm"
-                label={`Line ${lineNo}: ${item.title} (Qty: ${item.quantity})${noteSuffix}`}
-              />
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+      <span>{status}</span>
+    </span>
   );
 }
 
-function PlacedOrderLineRow({
+function shipmentLineStatus(
+  shipment: OrderShipment,
+  orderStatus: LogisticsStatus,
+  shipmentTotal: number
+): LogisticsStatus {
+  if (shipmentTotal === 1 || orderStatus === 'Order submitted') {
+    return orderStatus;
+  }
+  switch (shipment.status) {
+    case 'Delivered':
+      return 'Shipped';
+    case 'In Transit':
+      return 'In transit';
+    case 'On Hold':
+      return 'On hold';
+    default:
+      return 'Processing';
+  }
+}
+
+function roundCents(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+/**
+ * Placed orders store dealer net only. List is backed out of the standard
+ * dealer + KPI rates so the three rows always reconcile to the net total.
+ */
+function orderFinancials(netTotal: number) {
+  const listSubtotal = roundCents(
+    netTotal / (1 - STANDARD_DEALER_DISCOUNT_RATE - KPI_DISCOUNT_RATE)
+  );
+  const dealerDiscount = roundCents(listSubtotal * STANDARD_DEALER_DISCOUNT_RATE);
+  const kpiDiscount = roundCents(listSubtotal - dealerDiscount - netTotal);
+  return { listSubtotal, dealerDiscount, kpiDiscount };
+}
+
+function ShipmentLineRow({
   item,
   lineNumber,
+  detail,
+  onReorderItem,
 }: {
-  item: OrderLineItemRow;
+  item: LineItem;
   lineNumber: number;
+  detail?: OrderLineItemRow;
+  onReorderItem?: (item: LineItem) => void;
 }) {
   const [bomOpen, setBomOpen] = useState(false);
-  const hasBom = Boolean(item.kitComponents?.length);
+  const kit = detail?.kitComponents ?? [];
+  const thumbnail = item.image || detail?.imageUrl;
 
   return (
-    <li className="order-line-row">
-      <div className="order-line-row-main">
-        <img
-          src={item.imageUrl || '/products/gnss-receiver.png'}
-          alt=""
-          width={48}
-          height={48}
-          className="product-thumb"
-        />
-        <div className="min-w-0 flex-1">
+    <li className="order-detail-line">
+      <div className="order-detail-line-main">
+        <span className="order-detail-line-thumb" aria-hidden="true">
+          {thumbnail ? (
+            <img src={thumbnail} alt="" width={40} height={40} />
+          ) : (
+            <span className="part-number">PN</span>
+          )}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <ModusWcTypography
             hierarchy="p"
-            size="sm"
+            size="xs"
             weight="semibold"
+            customClass="order-detail-line-title truncate"
             label={item.title}
           />
           <ModusWcTypography
             hierarchy="p"
             size="xs"
-            customClass="font-mono text-[var(--modus-wc-color-base-content-low-contrast)]"
-            label={`Line ${lineNumber} · PN ${item.pn} · Qty ${item.qty}`}
+            customClass="font-mono order-detail-muted"
+            label={`Line ${lineNumber} · PN ${item.partNumber} · Qty ${item.quantity}`}
           />
         </div>
-        <ModusWcTypography
-          hierarchy="p"
-          size="sm"
-          weight="semibold"
-          customClass="tabular-nums"
-          label={formatUsd(item.unitPrice * item.qty)}
-        />
+        <div className="order-detail-line-price">
+          <ModusWcTypography
+            hierarchy="p"
+            size="xs"
+            weight="bold"
+            customClass="tabular-nums"
+            label={formatUsd(item.unitPrice * item.quantity)}
+          />
+          <ModusWcTypography
+            hierarchy="p"
+            size="xs"
+            customClass="tabular-nums order-detail-muted"
+            label={`${formatUsd(item.unitPrice)} ea`}
+          />
+        </div>
       </div>
 
-      {hasBom ? (
+      {onReorderItem ? (
+        <div className="order-detail-line-actions">
+          <ModusWcButton
+            color="primary"
+            variant="borderless"
+            size="xs"
+            customClass="order-detail-line-reorder"
+            aria-label={`Reorder ${item.title} (PN ${item.partNumber})`}
+            onButtonClick={() => onReorderItem(item)}
+          >
+            <ModusWcIcon name="add" size="xs" decorative />
+            Reorder item
+          </ModusWcButton>
+        </div>
+      ) : null}
+
+      {kit.length > 0 ? (
         <ModusWcCollapse
           bordered
           expanded={bomOpen}
-          collapseId={`placed-kit-${item.pn}-${lineNumber}`}
+          collapseId={`placed-kit-${item.partNumber}-${lineNumber}`}
           options={{
-            title: `Kit BOM (${item.kitComponents!.length} components)`,
+            title: `Kit BOM (${kit.length} components)`,
             size: 'sm',
             icon: 'list_bulleted',
             iconAriaLabel: 'Bill of materials',
@@ -235,9 +270,9 @@ function PlacedOrderLineRow({
           }}
         >
           <div slot="content" className="flex flex-col gap-2 py-1">
-            {item.kitComponents!.map((bom) => (
+            {kit.map((bom) => (
               <div
-                key={`${item.pn}-${bom.pn}`}
+                key={`${item.partNumber}-${bom.pn}`}
                 className="flex items-center justify-between gap-2"
               >
                 <ModusWcTypography
@@ -249,8 +284,8 @@ function PlacedOrderLineRow({
                 <ModusWcTypography
                   hierarchy="p"
                   size="xs"
-                  customClass="tabular-nums text-[var(--modus-wc-color-base-content-low-contrast)]"
-                  label={`Qty ${bom.qtyPerKit * item.qty}`}
+                  customClass="tabular-nums order-detail-muted"
+                  label={`Qty ${bom.qtyPerKit * item.quantity}`}
                 />
               </div>
             ))}
@@ -258,6 +293,146 @@ function PlacedOrderLineRow({
         </ModusWcCollapse>
       ) : null}
     </li>
+  );
+}
+
+function ShipmentCard({
+  shipment,
+  index,
+  total,
+  order,
+  orderStatus,
+  lineNumberOffset,
+  detailsByPn,
+  onReorderItem,
+}: {
+  shipment: OrderShipment;
+  index: number;
+  total: number;
+  order: Order;
+  orderStatus: LogisticsStatus;
+  lineNumberOffset: number;
+  detailsByPn: Map<string, OrderLineItemRow>;
+  onReorderItem?: (item: LineItem) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const status = shipmentLineStatus(shipment, orderStatus, total);
+  const items = showAll ? shipment.items : shipment.items.slice(0, ITEMS_PREVIEW_COUNT);
+  const tracked = trackedShipments([shipment])[0];
+  const trackingUrl = tracked
+    ? carrierTrackingUrl(tracked.carrier, tracked.trackingNumber)
+    : null;
+  const heading = `Shipment ${index + 1} of ${total}`;
+
+  return (
+    <section className="order-shipment-card" aria-label={heading}>
+      <div className="order-shipment-card-head">
+        <div className="order-shipment-card-title">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <ModusWcTypography hierarchy="h3" size="xs" weight="bold" label={heading} />
+            <StatusIndicator status={status} />
+          </div>
+          <span className="order-shipment-carrier">
+            {shipment.carrier} ({FREIGHT_TERMS})
+          </span>
+        </div>
+
+        <dl className="order-shipment-route">
+          <div>
+            <dt>Origin</dt>
+            <dd>{shipmentOrigin(shipment)}</dd>
+          </div>
+          <div>
+            <dt>Ship to</dt>
+            <dd>
+              {shipment.shipTo.label}
+              {shipment.shipTo.lines.length > 0 ? (
+                <span className="order-shipment-route-address">
+                  {shipment.shipTo.lines.slice(0, 2).join(', ')}
+                </span>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="order-shipment-transit">
+          <span>
+            Delivery: <strong>{shipmentDeliveryLabel(shipment, order)}</strong>
+          </span>
+          <span>
+            Tracking:{' '}
+            {tracked && trackingUrl ? (
+              <a
+                className="order-detail-tracking-link part-number"
+                href={trackingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Track ${tracked.carrier} waybill ${tracked.trackingNumber} (opens in a new tab)`}
+              >
+                {tracked.trackingNumber}
+                <ModusWcIcon name="launch" size="xs" decorative />
+              </a>
+            ) : tracked ? (
+              <strong className="part-number">{tracked.trackingNumber}</strong>
+            ) : (
+              <strong>Assigned when the order ships</strong>
+            )}
+          </span>
+        </div>
+      </div>
+
+      <ul className="order-detail-lines" aria-label={`${heading} items`}>
+        {items.map((item, itemIndex) => (
+          <ShipmentLineRow
+            key={`${shipment.id}-${item.partNumber}-${itemIndex}`}
+            item={item}
+            lineNumber={lineNumberOffset + itemIndex + 1}
+            detail={detailsByPn.get(item.partNumber)}
+            onReorderItem={onReorderItem}
+          />
+        ))}
+      </ul>
+
+      {shipment.items.length > ITEMS_PREVIEW_COUNT ? (
+        <div className="order-shipment-more">
+          <ModusWcButton
+            variant="borderless"
+            color="primary"
+            size="sm"
+            fullWidth
+            customClass="order-shipment-more-btn"
+            aria-expanded={showAll}
+            onButtonClick={() => setShowAll((open) => !open)}
+          >
+            {showAll
+              ? 'Show fewer items'
+              : `+ Show all ${shipment.items.length} items in this shipment`}
+          </ModusWcButton>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function FinancialSummary({ netTotal, paymentTerms }: { netTotal: number; paymentTerms: string }) {
+  const { listSubtotal, dealerDiscount, kpiDiscount } = orderFinancials(netTotal);
+  return (
+    <section className="order-detail-summary" aria-label="Order total">
+      <dl>
+        <div>
+          <dt>Subtotal (List / MSRP)</dt>
+          <dd>{formatUsd(listSubtotal)}</dd>
+        </div>
+        <div className="order-detail-summary-discount">
+          <dt>Dealer &amp; KPI discounts</dt>
+          <dd>−{formatUsd(dealerDiscount + kpiDiscount)}</dd>
+        </div>
+        <div className="order-detail-summary-total">
+          <dt>Net total ({paymentTerms})</dt>
+          <dd>{formatUsd(netTotal)}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 
@@ -420,17 +595,18 @@ export default function OrderDetailDrawer({
   subject,
   onClose,
   onDownloadDocument,
+  onPackout,
+  onReorder,
+  onReorderItem,
+  onReportIssue,
+  onViewAuditLog,
   onSimulate,
 }: OrderDetailDrawerProps) {
   const panelRef = useRef<UtilityPanelEl | null>(null);
   const [query, setQuery] = useState('');
-  const [auditOpen, setAuditOpen] = useState(false);
 
   useEffect(() => {
-    if (!open) {
-      setQuery('');
-      setAuditOpen(false);
-    }
+    if (!open) setQuery('');
   }, [open, subject]);
 
   useEffect(() => {
@@ -460,9 +636,9 @@ export default function OrderDetailDrawer({
     [placedOrder, mappedPlacedOrder]
   );
   const placedDocumentKind = placedRow ? downloadableDocumentKind(placedRow) : null;
-  const trackedPlacedShipments = useMemo(
-    () => trackedShipments(placedShipments),
-    [placedShipments]
+  const detailsByPn = useMemo(
+    () => new Map((mappedPlacedOrder?.lineItems ?? []).map((line) => [line.pn, line])),
+    [mappedPlacedOrder]
   );
   const pendingRequest =
     subject?.kind === 'pending' ? subject.request : null;
@@ -494,18 +670,13 @@ export default function OrderDetailDrawer({
         ? subject.title ?? 'Order items'
         : 'Order details';
 
-  const deliveryLines = useMemo(() => {
-    if (!placedOrder || !mappedPlacedOrder) return [];
-    return orderDeliveryLines(mappedPlacedOrder, placedOrder);
-  }, [placedOrder, mappedPlacedOrder]);
-
-  const shippingReviewHold = Boolean(
-    mappedPlacedOrder && isShippingReviewHold(mappedPlacedOrder)
-  );
+  const holdReason = placedRow?.logisticsStatus === 'On hold' ? placedRow.holdReason : undefined;
+  const holdCopy = holdReason ? HOLD_COPY[holdReason] : null;
   const specialInstructionsText =
     mappedPlacedOrder?.specialInstructionsText?.trim() ??
     placedOrder?.specialInstructionsText?.trim() ??
     '';
+  const soNumber = placedRow?.salesOrderNumber ?? '';
 
   return (
     <div className="order-detail-panel-viewport" aria-hidden={!open}>
@@ -519,268 +690,135 @@ export default function OrderDetailDrawer({
       >
         <div slot="header" className="order-detail-header">
           <div className="flex w-full items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="order-detail-eyebrow" hidden={!mappedPlacedOrder}>
-              Sales order
-            </span>
-            <ModusWcTypography
-              hierarchy="h2"
-              size="md"
-              weight="semibold"
-              customClass={mappedPlacedOrder ? 'part-number' : undefined}
-              label={title}
-            />
-            {mappedPlacedOrder ? (
-              <>
-                <ModusWcTypography
-                  hierarchy="p"
-                  size="sm"
-                  weight="semibold"
-                  customClass="part-number"
-                  label={`PO: ${mappedPlacedOrder.dealerPoNumber}`}
-                />
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="order-detail-eyebrow-row" hidden={!placedRow}>
+                <span className="order-detail-eyebrow">Sales order</span>
+                {placedRow ? <StatusIndicator status={placedRow.logisticsStatus} chip /> : null}
+              </div>
+              <ModusWcTypography
+                hierarchy="h2"
+                size="lg"
+                weight="semibold"
+                customClass={mappedPlacedOrder ? 'part-number order-detail-title' : undefined}
+                label={title}
+              />
+              {mappedPlacedOrder ? (
                 <ModusWcTypography
                   hierarchy="p"
                   size="xs"
-                  customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-                  label={`${mappedPlacedOrder.createdByTid} · ${formatWhen(mappedPlacedOrder.placedTimestamp)}`}
+                  customClass="order-detail-meta"
+                  label={`PO: ${mappedPlacedOrder.dealerPoNumber} · Placed ${formatWhen(mappedPlacedOrder.placedTimestamp)} by ${mappedPlacedOrder.createdByTid}`}
                 />
-              </>
-            ) : null}
-            {subject?.kind === 'checkout-lines' && subject.frozen ? (
-              <ModusWcBadge variant="filled" color="success" size="sm">
-                {subject.approvedDaId
-                  ? `${subject.approvedDaId} locked`
-                  : 'Approved DA locked'}
-              </ModusWcBadge>
-            ) : null}
-          </div>
-          <ModusWcButton
-            variant="borderless"
-            color="tertiary"
-            shape="square"
-            size="sm"
-            aria-label="Close order details"
-            onButtonClick={onClose}
-          >
-            <ModusWcIcon name="close" size="xs" decorative />
-          </ModusWcButton>
-          </div>
-          {placedRow && onDownloadDocument && placedDocumentKind ? (
+              ) : null}
+              {subject?.kind === 'checkout-lines' && subject.frozen ? (
+                <ModusWcBadge variant="filled" color="success" size="sm">
+                  {subject.approvedDaId
+                    ? `${subject.approvedDaId} locked`
+                    : 'Approved DA locked'}
+                </ModusWcBadge>
+              ) : null}
+            </div>
             <ModusWcButton
-              color="primary"
-              variant="filled"
+              variant="borderless"
+              color="tertiary"
+              shape="square"
               size="sm"
-              customClass="order-detail-invoice-btn"
-              aria-label={`${invoiceDownloadLabel(placedDocumentKind)} for ${placedRow.salesOrderNumber}`}
-              onButtonClick={() =>
-                onDownloadDocument(placedRow.salesOrderNumber, placedDocumentKind)
-              }
+              aria-label="Close order details"
+              onButtonClick={onClose}
             >
-              <ModusWcIcon name="download" size="xs" decorative />
-              {invoiceDownloadLabel(placedDocumentKind)}
+              <ModusWcIcon name="close" size="xs" decorative />
             </ModusWcButton>
-          ) : null}
+          </div>
+          <div
+            className="order-detail-actions"
+            role="group"
+            aria-label="Order documents and actions"
+            hidden={!placedRow}
+          >
+            {placedDocumentKind && onDownloadDocument ? (
+              <ModusWcButton
+                color="tertiary"
+                variant="outlined"
+                size="sm"
+                aria-label={`${invoiceDownloadLabel(placedDocumentKind)} for ${soNumber}`}
+                onButtonClick={() => onDownloadDocument(soNumber, placedDocumentKind)}
+              >
+                <ModusWcIcon name="file_type_pdf" size="xs" decorative />
+                {placedDocumentKind === 'INVOICE' ? 'Invoice (PDF)' : 'Proforma (PDF)'}
+              </ModusWcButton>
+            ) : null}
+            {onPackout ? (
+              <ModusWcButton
+                color="tertiary"
+                variant="outlined"
+                size="sm"
+                aria-label={`Download pack-out list for ${soNumber}`}
+                onButtonClick={() => onPackout(soNumber)}
+              >
+                <ModusWcIcon name="clipboard" size="xs" decorative />
+                Pack-out list
+              </ModusWcButton>
+            ) : null}
+            {onReorder ? (
+              <ModusWcButton
+                color="tertiary"
+                variant="outlined"
+                size="sm"
+                className="order-detail-actions-end order-detail-actions-reorder"
+                aria-label={`Reorder all items from ${soNumber}`}
+                onButtonClick={() => onReorder(soNumber)}
+              >
+                <ModusWcIcon name="refresh" size="xs" decorative />
+                Reorder all
+              </ModusWcButton>
+            ) : null}
+          </div>
         </div>
 
         <div slot="body" className="flex flex-col gap-4">
-          {placedOrder ? (
+          {placedOrder && mappedPlacedOrder && placedRow ? (
             <>
-              {shippingReviewHold ? (
-                <>
+              {holdCopy ? (
+                <div className="flex flex-col gap-3">
                   <ModusWcAlert
                     variant="warning"
                     icon="warning"
-                    alertTitle="Fulfillment paused for shipping review"
-                    alertDescription="Trimble Operations is validating your non-standard shipping request before this order can ship."
+                    customClass="order-detail-hold-alert"
+                    alertTitle={holdCopy.title}
+                    alertDescription={holdCopy.description}
                   />
-                  {specialInstructionsText ? (
-                    <SpecialShippingReviewPanel
-                      instructionsText={specialInstructionsText}
-                    />
+                  {holdReason === 'Shipping review' && specialInstructionsText ? (
+                    <SpecialShippingReviewPanel instructionsText={specialInstructionsText} />
                   ) : null}
-                </>
+                </div>
               ) : null}
 
-              <section aria-label="Logistics and delivery">
-                <ModusWcTypography
-                  hierarchy="h3"
-                  size="sm"
-                  weight="semibold"
-                  label="Logistics and delivery"
-                />
-                <ModusWcTypography
-                  hierarchy="p"
-                  size="sm"
-                  weight="semibold"
-                  label={placedRow?.warehouseSummary ?? placedOrder.shippingAddress.label}
-                />
-                {placedRow && placedRow.shipmentCount > 1
-                  ? null
-                  : placedOrder.shippingAddress.lines.map((line) => (
-                      <ModusWcTypography
-                        key={`ship-line-${line}`}
-                        hierarchy="p"
-                        size="xs"
-                        customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-                        label={line}
-                      />
-                    ))}
-                <ModusWcTypography
-                  hierarchy="p"
-                  size="sm"
-                  customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-                  label={placedRow?.carrierSummary ?? placedOrder.carrier}
-                />
-                {shippingReviewHold ? (
-                  <ModusWcTypography
-                    hierarchy="p"
-                    size="sm"
-                    customClass="order-confirmation-delivery-pending"
-                    label={DELIVERY_PENDING_SHIPPING_REVIEW}
-                  />
-                ) : (
-                  deliveryLines.map((line, index) => (
-                    <ModusWcTypography
-                      key={`drawer-delivery-${index}`}
-                      hierarchy="p"
-                      size="sm"
-                      label={formatOrderDeliveryLine(line)}
-                    />
-                  ))
-                )}
-                {!shippingReviewHold && trackedPlacedShipments.length > 0 ? (
-                  <ul className="order-detail-tracking" aria-label="Waybill tracking">
-                    {trackedPlacedShipments.map((shipment) => {
-                      const url = carrierTrackingUrl(
-                        shipment.carrier,
-                        shipment.trackingNumber
-                      );
-                      return (
-                        <li key={shipment.id}>
-                          <span className="order-detail-tracking-label">
-                            {trackedPlacedShipments.length > 1
-                              ? `${shipment.carrier}:`
-                              : 'Waybill tracking:'}
-                          </span>
-                          {url ? (
-                            <a
-                              className="order-detail-tracking-link part-number"
-                              href={url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={`Track ${shipment.carrier} waybill ${shipment.trackingNumber} (opens in a new tab)`}
-                            >
-                              {shipment.trackingNumber}
-                              <ModusWcIcon name="launch" size="xs" decorative />
-                            </a>
-                          ) : (
-                            <span className="part-number">{shipment.trackingNumber}</span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </section>
-
-              {mappedPlacedOrder ? (
-                <>
-              <ModusWcDivider />
-
-              <div className="flex items-center justify-between gap-2">
-                <ModusWcTypography
-                  hierarchy="h3"
-                  size="sm"
-                  weight="semibold"
-                  label="Line-item audit"
-                />
-                <ModusWcTypography
-                  hierarchy="p"
-                  size="xs"
-                  customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-                  label={`${mappedPlacedOrder.lineItems.length} ${mappedPlacedOrder.lineItems.length === 1 ? 'line' : 'lines'} · ${formatUsd(mappedPlacedOrder.totalNetPrice)} net`}
-                />
-              </div>
-
-              <ul className="order-line-list" aria-label="Order line items">
-                {mappedPlacedOrder.lineItems.map((item, index) => (
-                  <PlacedOrderLineRow
-                    key={`${item.pn}-${index}`}
-                    item={item}
-                    lineNumber={index + 1}
+              <div className="order-shipment-stack">
+                {placedShipments.map((shipment, index) => (
+                  <ShipmentCard
+                    key={shipment.id}
+                    shipment={shipment}
+                    index={index}
+                    total={placedShipments.length}
+                    order={mappedPlacedOrder}
+                    orderStatus={placedRow.logisticsStatus}
+                    lineNumberOffset={placedShipments
+                      .slice(0, index)
+                      .reduce((sum, s) => sum + s.items.length, 0)}
+                    detailsByPn={detailsByPn}
+                    onReorderItem={
+                      onReorderItem
+                        ? (item) => onReorderItem(soNumber, item)
+                        : undefined
+                    }
                   />
                 ))}
-              </ul>
+              </div>
 
-              <ModusWcCollapse
-                bordered
-                expanded={auditOpen}
-                collapseId={`order-audit-${mappedPlacedOrder.salesOrderNumber}`}
-                options={{
-                  title: 'Audit trail (4-year retention)',
-                  size: 'sm',
-                  icon: 'history',
-                  iconAriaLabel: 'Order audit trail',
-                }}
-                onExpandedChange={(e: CustomEvent<{ expanded: boolean }>) => {
-                  setAuditOpen(e.detail.expanded);
-                }}
-              >
-                <div slot="content" className="flex flex-col gap-2 py-1">
-                  {(mappedPlacedOrder.auditTrail ?? []).map((entry, index) => (
-                    <div
-                      key={`${entry.timestamp}-${index}`}
-                      className="flex flex-col gap-0.5 border-b border-[var(--modus-wc-color-base-200)] pb-2 last:border-0"
-                    >
-                      <ModusWcTypography
-                        hierarchy="p"
-                        size="xs"
-                        weight="semibold"
-                        label={entry.action}
-                      />
-                      <ModusWcTypography
-                        hierarchy="p"
-                        size="xs"
-                        customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-                        label={`${formatWhen(entry.timestamp)} · ${entry.tid} from IP ${entry.ipAddress}${entry.location ? ` · ${entry.location}` : ''}`}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </ModusWcCollapse>
-
-              {placedShipments.length > 1 ? (
-                <>
-                  <ModusWcDivider />
-                  <ModusWcTypography
-                    hierarchy="h3"
-                    size="sm"
-                    weight="semibold"
-                    label="Shipment groups"
-                  />
-                  <div className="order-shipment-stack">
-                    {placedShipments.map((shipment, index) => {
-                      const lineNumberOffset = placedShipments
-                        .slice(0, index)
-                        .reduce((sum, s) => sum + s.items.length, 0);
-                      return (
-                        <div key={shipment.id} className="flex flex-col gap-4">
-                          {index > 0 ? <ModusWcDivider /> : null}
-                          <ShipmentGroup
-                            shipment={shipment}
-                            index={index}
-                            total={placedShipments.length}
-                            lineNumberOffset={lineNumberOffset}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : null}
-                </>
-              ) : null}
+              <FinancialSummary
+                netTotal={mappedPlacedOrder.totalNetPrice}
+                paymentTerms={placedRow.paymentTerms}
+              />
             </>
           ) : null}
 
@@ -941,15 +979,48 @@ export default function OrderDetailDrawer({
           ) : null}
         </div>
 
-        <div slot="footer" className="flex justify-end gap-2">
-          <ModusWcButton
-            variant="outlined"
-            color="tertiary"
-            size="sm"
-            onButtonClick={onClose}
-          >
-            Close
-          </ModusWcButton>
+        <div slot="footer" className="order-detail-footer">
+          <div className="order-detail-footer-row" hidden={!placedRow}>
+            {onReportIssue ? (
+              <ModusWcButton
+                variant="borderless"
+                color="primary"
+                size="sm"
+                className="cart-text-link-host"
+                customClass="cart-text-link order-detail-footer-link"
+                aria-label={`Report an issue for ${soNumber}`}
+                onButtonClick={() => onReportIssue(soNumber)}
+              >
+                <ModusWcIcon name="comment_message" size="xs" decorative />
+                Report issue
+              </ModusWcButton>
+            ) : (
+              <span />
+            )}
+            {onViewAuditLog ? (
+              <ModusWcButton
+                variant="borderless"
+                color="tertiary"
+                size="sm"
+                className="order-detail-audit-link"
+                aria-label={`View 4-year audit log for ${soNumber}`}
+                onButtonClick={() => onViewAuditLog(soNumber)}
+              >
+                View 4-year audit log
+                <ModusWcIcon name="arrow_right" size="xs" decorative />
+              </ModusWcButton>
+            ) : null}
+          </div>
+          <div className="flex justify-end gap-2" hidden={Boolean(placedRow)}>
+            <ModusWcButton
+              variant="outlined"
+              color="tertiary"
+              size="sm"
+              onButtonClick={onClose}
+            >
+              Close
+            </ModusWcButton>
+          </div>
         </div>
       </ModusWcUtilityPanel>
     </div>

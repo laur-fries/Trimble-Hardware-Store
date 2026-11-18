@@ -1,4 +1,10 @@
-import type { AuditLogEntry } from '../types/order';
+import type { AuditLogEntry, Order } from '../types/order';
+import {
+  matchesAuditAction,
+  matchesAuditQuery,
+  matchesAuditTimeframe,
+  type OrderListFilters,
+} from './orderFilters';
 
 export interface AccountAuditLogRow extends AuditLogEntry {
   id: string;
@@ -30,7 +36,23 @@ export const SEED_ACCOUNT_AUDIT_LOGS: AccountAuditLogRow[] = [
     tid: 'dealer.ops@trimblehardware.demo',
     ipAddress: '198.51.100.22',
     location: 'Austin, TX, US',
-    action: 'Shipping address updated in address book',
+    action: 'Shipping address deleted in address book',
+  },
+  {
+    id: 'audit-2026-004',
+    timestamp: '2026-06-10T13:05:00.000Z',
+    tid: 'TID-JR-88421',
+    ipAddress: '10.12.44.88',
+    location: 'Denver, CO, US',
+    action: 'Price book downloaded (Q3 2026 civil machine control)',
+  },
+  {
+    id: 'audit-2026-005',
+    timestamp: '2026-05-22T16:30:00.000Z',
+    tid: 'admin@trimblehardware.demo',
+    ipAddress: '203.0.113.9',
+    location: 'Westminster, CO, US',
+    action: 'User role changed for jordan.rivera@trimble.com (Buyer → Admin)',
   },
   {
     id: 'audit-2025-004',
@@ -51,22 +73,37 @@ export const SEED_ACCOUNT_AUDIT_LOGS: AccountAuditLogRow[] = [
   },
 ];
 
-const FOUR_YEARS_MS = 4 * 365 * 24 * 60 * 60 * 1000;
+/**
+ * Seed account events plus each order's own trail, newest first. Orders that
+ * already have seeded account entries are skipped to avoid duplicates.
+ */
+export function buildAccountAuditLogs(orders: Order[]): AccountAuditLogRow[] {
+  const seeded = new Set(
+    SEED_ACCOUNT_AUDIT_LOGS.map((row) => row.relatedSalesOrder).filter(Boolean)
+  );
+  const orderRows = orders.flatMap((order) =>
+    seeded.has(order.salesOrderNumber)
+      ? []
+      : (order.auditTrail ?? []).map((entry, index) => ({
+          ...entry,
+          id: `${order.salesOrderNumber}-audit-${index}`,
+          action: `${order.salesOrderNumber}: ${entry.action}`,
+          relatedSalesOrder: order.salesOrderNumber,
+        }))
+  );
+  return [...SEED_ACCOUNT_AUDIT_LOGS, ...orderRows].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+}
 
 export function filterAccountAuditLogs(
   rows: AccountAuditLogRow[],
-  query: string
+  filters: OrderListFilters
 ): AccountAuditLogRow[] {
-  const cutoff = Date.now() - FOUR_YEARS_MS;
-  const q = query.trim().toLowerCase();
-  return rows.filter((row) => {
-    if (new Date(row.timestamp).getTime() < cutoff) return false;
-    if (!q) return true;
-    return (
-      row.action.toLowerCase().includes(q) ||
-      row.tid.toLowerCase().includes(q) ||
-      row.relatedSalesOrder?.toLowerCase().includes(q) ||
-      row.ipAddress.includes(q)
-    );
-  });
+  return rows.filter(
+    (row) =>
+      matchesAuditTimeframe(row.timestamp, filters.auditTimeframe) &&
+      matchesAuditAction(row.action, filters.auditAction) &&
+      matchesAuditQuery(row, filters.query)
+  );
 }

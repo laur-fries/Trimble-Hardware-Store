@@ -4,6 +4,7 @@ import {
   ModusWcIcon,
   ModusWcTypography,
 } from '@trimble-oss/moduswebcomponents-react';
+import PageBreadcrumbs from '../PageBreadcrumbs';
 
 interface CheckoutHeaderProps {
   frozen?: boolean;
@@ -21,7 +22,7 @@ export default function CheckoutHeader({
   return (
     <header className="flex flex-col gap-3">
       <ModusWcButton
-        className="cart-text-link-host w-fit"
+        className="cart-text-link-host page-back-link w-fit"
         color="primary"
         variant="borderless"
         size="sm"
@@ -33,12 +34,20 @@ export default function CheckoutHeader({
         {backLabel}
       </ModusWcButton>
 
-      <ModusWcTypography
-        hierarchy="h1"
-        size="2xl"
-        weight="semibold"
-        label="Checkout"
-      />
+      <div className="page-title-block">
+        <PageBreadcrumbs
+          items={[
+            { label: backTo === '/cart' ? 'Your Cart' : 'Your Orders', url: backTo },
+            { label: 'Checkout' },
+          ]}
+        />
+        <ModusWcTypography
+          hierarchy="h1"
+          size="2xl"
+          weight="semibold"
+          label="Checkout"
+        />
+      </div>
 
       {frozen ? (
         <ModusWcTypography

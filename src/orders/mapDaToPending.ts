@@ -95,6 +95,9 @@ export function mapDaToPendingDiscount(
             ? `Counter-offer: ${request.counterOfferValue}%`
             : `Counter-offer: $${(request.counterOfferValue ?? 0).toLocaleString('en-US')}`)
         : undefined,
+    submittedByTid: request.submittedByTid,
+    submittedByEmail: request.submittedByEmail,
+    dealerPoRef: request.poFileName,
   };
 }
 

@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import { ModusWcIcon } from '@trimble-oss/moduswebcomponents-react';
 import {
   resolveStandaloneProduct,
   type UniversalBomRow,
@@ -8,10 +7,12 @@ import { productDetailPath } from '../../catalog/productLookup';
 
 export type CartBomRowProps = {
   row: UniversalBomRow;
+  /** Kit lines label read-only components "Kit only"; inbox contents say "Included only". */
+  isKit: boolean;
 };
 
-/** Single-line read-only BOM row: thumbnail, PN, title (link when orderable), qty. */
-export default function CartBomRow({ row }: CartBomRowProps) {
+/** Single-line BOM row: thumbnail, PN, title (in-app link when orderable), qty. */
+export default function CartBomRow({ row, isKit }: CartBomRowProps) {
   const standalone = row.isOrderable ? resolveStandaloneProduct(row) : undefined;
 
   return (
@@ -19,7 +20,7 @@ export default function CartBomRow({ row }: CartBomRowProps) {
       <div className="cart-bom-row-details">
         <img
           src={row.imageUrl}
-          alt={row.title}
+          alt=""
           loading="lazy"
           className="cart-bom-row-thumb"
         />
@@ -28,13 +29,10 @@ export default function CartBomRow({ row }: CartBomRowProps) {
           {standalone ? (
             <Link
               to={productDetailPath(standalone)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="cart-bom-row-link"
-              aria-label={`${row.title} (opens in a new tab)`}
+              className="product-title-link cart-bom-row-link"
+              aria-label={`View product details for ${row.title}`}
             >
               {row.title}
-              <ModusWcIcon name="launch" size="xs" decorative />
             </Link>
           ) : (
             <span className="cart-bom-row-title">{row.title}</span>
@@ -42,12 +40,19 @@ export default function CartBomRow({ row }: CartBomRowProps) {
         </div>
       </div>
 
-      <span
-        className="cart-bom-row-qty"
-        aria-label={`Quantity ${row.qtyPerPackage}`}
-      >
-        {row.qtyPerPackage}x
-      </span>
+      <div className="cart-bom-row-meta">
+        {standalone ? null : (
+          <span className="cart-bom-row-readonly">
+            {isKit ? 'Kit only' : 'Included only'}
+          </span>
+        )}
+        <span
+          className="cart-bom-row-qty"
+          aria-label={`Quantity ${row.qtyPerPackage}`}
+        >
+          {row.qtyPerPackage}x
+        </span>
+      </div>
     </div>
   );
 }

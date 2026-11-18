@@ -34,19 +34,19 @@ const stockMap: Record<
   'in-stock': {
     color: 'success',
     icon: 'check_circle',
-    label: 'Plenty in stock',
+    label: 'In stock',
     available: 99,
   },
   limited: {
     color: 'warning',
     icon: 'warning',
-    label: 'Limited availability',
+    label: 'Low stock',
     available: 20,
   },
   'out-of-stock': {
     color: 'danger',
     icon: 'cancel_circle',
-    label: 'Out of stock',
+    label: 'Backorder',
     available: 0,
   },
 };
@@ -164,7 +164,6 @@ export default function CartItemCard({
   const lineTotal = formatUsd(lineTotalAmount);
   const unitPrice = formatUsd(unitPriceAmount);
   const { dollars, cents } = splitPrice(lineTotal);
-
   return (
     <ModusWcCard
       bordered={true}

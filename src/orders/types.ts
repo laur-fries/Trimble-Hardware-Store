@@ -42,6 +42,9 @@ export interface OrderShipment {
   statusDetail: string;
   carrier: string;
   trackingNumber: string;
+  /** Trimble fulfillment site the goods leave from; see `shipmentOrigin`. */
+  originWarehouse?: string;
+  /** Dealer receiving location — never the origin. */
   shipTo: OrderAddress;
   items: LineItem[];
 }
@@ -70,6 +73,10 @@ export interface PlacedOrder {
   eeucRequired?: boolean;
   hasSpecialInstructions?: boolean;
   specialInstructionsText?: string;
+  /** Dealer payment terms shown in the placed-orders table. */
+  paymentTerms?: string;
+  /** One-time Discretionary Discount applied at checkout; never carried into a reorder. */
+  discretionaryDiscountId?: string;
   /**
    * Physical shipment groups. When omitted, the order is treated as a single
    * shipment to `shippingAddress` using order-level carrier metadata.
@@ -92,4 +99,8 @@ export interface PendingDiscountRequest {
   sourceDaId: string;
   /** Prototype: preserve counter-offer messaging when mapped from DA. */
   counterOfferLabel?: string;
+  submittedByTid?: string;
+  submittedByEmail?: string;
+  /** Dealer PO reference captured at DA submit (prototype). */
+  dealerPoRef?: string;
 }

@@ -54,6 +54,24 @@ export function resolveOrderShipments(order: PlacedOrder): OrderShipment[] {
   ];
 }
 
+const DEFAULT_ORIGIN_WAREHOUSE = 'Trimble DC — Dayton, OH';
+
+/** Regional Trimble distribution centers keyed by ship-to state (prototype). */
+const ORIGIN_BY_STATE: Record<string, string> = {
+  CA: 'Trimble DC — Sunnyvale, CA',
+  CO: 'Trimble DC — Westminster, CO',
+  TX: 'Trimble DC — Dallas, TX',
+};
+
+/** Origin fulfillment site; falls back to the regional DC for the ship-to state. */
+export function shipmentOrigin(shipment: OrderShipment): string {
+  if (shipment.originWarehouse) return shipment.originWarehouse;
+  const state = shipment.shipTo.lines
+    .join(' ')
+    .match(/,\s*([A-Z]{2})\s+\d{5}/)?.[1];
+  return (state && ORIGIN_BY_STATE[state]) || DEFAULT_ORIGIN_WAREHOUSE;
+}
+
 export function shipmentCountLabel(order: PlacedOrder): string | null {
   const count = resolveOrderShipments(order).length;
   if (count <= 1) return null;

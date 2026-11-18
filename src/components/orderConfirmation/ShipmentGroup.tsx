@@ -65,19 +65,40 @@ function itemCell(_value: unknown, row: unknown): HTMLElement {
   return wrap;
 }
 
-function moneyCell(value: unknown): string {
-  return formatUsd(typeof value === 'number' ? value : 0);
+/** Value with its column header repeated as a label; the label shows only in the mobile card layout. */
+function labeledCell(label: string, text: string): HTMLElement {
+  const field = document.createElement('div');
+  field.className = 'manifest-field';
+
+  const labelEl = document.createElement('span');
+  labelEl.className = 'manifest-mobile-label';
+  labelEl.textContent = label;
+
+  const valueEl = document.createElement('span');
+  valueEl.textContent = text;
+
+  field.append(labelEl, valueEl);
+  return field;
 }
+
+const money = (value: unknown) => formatUsd(typeof value === 'number' ? value : 0);
 
 // Stable column definitions so the table does not re-initialize each render.
 const COLUMNS: ITableColumn[] = [
-  { id: 'item', header: 'Item', accessor: 'title', cellRenderer: itemCell },
+  {
+    id: 'item',
+    header: 'Item',
+    accessor: 'title',
+    className: 'manifest-item-col',
+    cellRenderer: itemCell,
+  },
   {
     id: 'quantity',
     header: 'Qty',
     accessor: 'quantity',
     width: '4.5rem',
     className: 'manifest-num',
+    cellRenderer: (value) => labeledCell('Qty', String(value ?? 0)),
   },
   {
     id: 'unitPrice',
@@ -85,7 +106,7 @@ const COLUMNS: ITableColumn[] = [
     accessor: 'unitPrice',
     width: '7.5rem',
     className: 'manifest-num',
-    cellRenderer: moneyCell,
+    cellRenderer: (value) => labeledCell('Unit net', money(value)),
   },
   {
     id: 'lineTotal',
@@ -93,7 +114,7 @@ const COLUMNS: ITableColumn[] = [
     accessor: 'lineTotal',
     width: '8rem',
     className: 'manifest-num manifest-num--strong',
-    cellRenderer: moneyCell,
+    cellRenderer: (value) => labeledCell('Line total', money(value)),
   },
 ];
 

@@ -2,7 +2,9 @@ import {
   ModusWcBadge,
   ModusWcButton,
   ModusWcCard,
+  ModusWcDropdownMenu,
   ModusWcIcon,
+  ModusWcMenuItem,
   ModusWcTypography,
 } from '@trimble-oss/moduswebcomponents-react';
 import { formatUsd } from '../../cart/CartContext';
@@ -46,6 +48,26 @@ function pendingStatusBadge(status: PendingDiscountRequest['status']): {
   }
 }
 
+type PrimaryAction = 'resubmit' | 'edit' | 'checkout' | 'view';
+
+function resolvePrimaryAction(
+  request: PendingDiscountRequest,
+  expired: boolean,
+  canCheckout: boolean
+): PrimaryAction {
+  if (expired) return 'resubmit';
+  if (request.status === 'REJECTED') return 'edit';
+  if (canCheckout) return 'checkout';
+  return 'view';
+}
+
+function closeOverflowMenu(e: CustomEvent) {
+  const host = (e.target as HTMLElement | null)?.closest('modus-wc-dropdown-menu');
+  if (host) {
+    (host as HTMLElement & { menuVisible: boolean }).menuVisible = false;
+  }
+}
+
 export type PendingDiscountCardProps = {
   request: PendingDiscountRequest;
   onViewProposal: (request: PendingDiscountRequest) => void;
@@ -70,6 +92,8 @@ export default function PendingDiscountCard({
   const badgeColor = expired ? 'danger' : badge.color;
   const canCheckout =
     request.status === 'APPROVED' && !expired && request.items.length > 0;
+  const primaryAction = resolvePrimaryAction(request, expired, canCheckout);
+  const showViewInMenu = primaryAction !== 'view';
 
   return (
     <ModusWcCard bordered={true} padding="compact" customClass="order-macro-card">
@@ -141,96 +165,110 @@ export default function PendingDiscountCard({
             items={request.items}
             onShowMore={() => onViewProposal(request)}
           />
-          <div className="order-macro-actions">
-            {expired ? (
-              <>
-                <ModusWcButton
-                  color="primary"
-                  variant="filled"
-                  size="sm"
-                  aria-label={`Re-submit request ${request.requestId}`}
-                  onButtonClick={() => onResubmit(request.sourceDaId)}
-                >
-                  <ModusWcIcon name="refresh" size="xs" decorative />
-                  Re-submit request
-                </ModusWcButton>
-                <ModusWcButton
-                  color="danger"
-                  variant="outlined"
-                  size="sm"
-                  aria-label={`Delete expired request ${request.requestId}`}
-                  onButtonClick={() => onDelete(request.sourceDaId)}
-                >
-                  <ModusWcIcon name="delete" size="xs" decorative />
-                  Delete
-                </ModusWcButton>
-              </>
-            ) : (
-              <>
-                {request.status === 'REJECTED' && !expired ? (
-                  <>
-                    <ModusWcButton
-                      color="primary"
-                      variant="outlined"
-                      size="sm"
-                      aria-label={`Edit and resubmit ${request.requestId}`}
-                      onButtonClick={() => onEditResubmit(request.sourceDaId)}
-                    >
-                      <ModusWcIcon name="file_edit" size="xs" decorative />
-                      Edit and resubmit request
-                    </ModusWcButton>
-                    <ModusWcButton
-                      color="danger"
-                      variant="outlined"
-                      size="sm"
-                      aria-label={`Delete request ${request.requestId}`}
-                      onButtonClick={() => onDelete(request.sourceDaId)}
-                    >
-                      <ModusWcIcon name="delete" size="xs" decorative />
-                      Delete request
-                    </ModusWcButton>
-                  </>
-                ) : null}
+        </div>
 
-                {request.status === 'UNDER_REVIEW' ? (
-                  <ModusWcButton
-                    color="danger"
-                    variant="outlined"
+        <div className="order-macro-actions-bar">
+          {primaryAction === 'resubmit' ? (
+            <ModusWcButton
+              color="primary"
+              variant="filled"
+              size="sm"
+              customClass="order-macro-primary-action"
+              aria-label={`Re-submit request ${request.requestId}`}
+              onButtonClick={() => onResubmit(request.sourceDaId)}
+            >
+              <ModusWcIcon name="refresh" size="xs" decorative />
+              Re-submit request
+            </ModusWcButton>
+          ) : null}
+
+          {primaryAction === 'edit' ? (
+            <ModusWcButton
+              color="primary"
+              variant="filled"
+              size="sm"
+              customClass="order-macro-primary-action"
+              aria-label={`Edit and resubmit ${request.requestId}`}
+              onButtonClick={() => onEditResubmit(request.sourceDaId)}
+            >
+              <ModusWcIcon name="file_edit" size="xs" decorative />
+              Edit and resubmit
+            </ModusWcButton>
+          ) : null}
+
+          {primaryAction === 'checkout' ? (
+            <ModusWcButton
+              color="primary"
+              variant="filled"
+              size="sm"
+              customClass="order-macro-primary-action"
+              aria-label={`Proceed to checkout for ${request.requestId}`}
+              onButtonClick={() => onCheckout(request.sourceDaId)}
+            >
+              <ModusWcIcon name="arrow_right" size="xs" decorative />
+              Proceed to checkout
+            </ModusWcButton>
+          ) : null}
+
+          {primaryAction === 'view' ? (
+            <ModusWcButton
+              color="tertiary"
+              variant="outlined"
+              size="sm"
+              customClass="order-macro-primary-action"
+              aria-label={`View proposal for ${request.requestId}`}
+              onButtonClick={() => onViewProposal(request)}
+            >
+              View proposal
+            </ModusWcButton>
+          ) : null}
+
+          <ModusWcDropdownMenu
+            buttonAriaLabel={`More actions for ${request.requestId}`}
+            buttonVariant="outlined"
+            buttonColor="tertiary"
+            buttonSize="sm"
+            buttonShape="square"
+            menuPlacement="top-end"
+            menuSize="sm"
+            menuStrategy="fixed"
+            customClass="order-macro-overflow-menu"
+          >
+            <div slot="button" className="flex items-center justify-center">
+              <ModusWcIcon name="more_vertical" size="sm" decorative />
+            </div>
+            <div slot="menu">
+              {showViewInMenu ? (
+                <ModusWcMenuItem
+                  label="View proposal"
+                  value="view"
+                  size="sm"
+                  onItemSelect={(e: CustomEvent) => {
+                    closeOverflowMenu(e);
+                    onViewProposal(request);
+                  }}
+                >
+                  <ModusWcIcon
+                    slot="start-icon"
+                    name="visibility_on"
                     size="sm"
-                    aria-label={`Delete request ${request.requestId}`}
-                    onButtonClick={() => onDelete(request.sourceDaId)}
-                  >
-                    <ModusWcIcon name="delete" size="xs" decorative />
-                    Delete request
-                  </ModusWcButton>
-                ) : null}
-
-                <ModusWcButton
-                  color="tertiary"
-                  variant="outlined"
-                  size="sm"
-                  aria-label={`View proposal for ${request.requestId}`}
-                  onButtonClick={() => onViewProposal(request)}
-                >
-                  <ModusWcIcon name="visibility_on" size="xs" decorative />
-                  View proposal
-                </ModusWcButton>
-
-                {canCheckout ? (
-                  <ModusWcButton
-                    color="primary"
-                    variant="filled"
-                    size="sm"
-                    aria-label={`Proceed to checkout for ${request.requestId}`}
-                    onButtonClick={() => onCheckout(request.sourceDaId)}
-                  >
-                    <ModusWcIcon name="shopping_cart" size="xs" decorative />
-                    Proceed to checkout
-                  </ModusWcButton>
-                ) : null}
-              </>
-            )}
-          </div>
+                    decorative
+                  />
+                </ModusWcMenuItem>
+              ) : null}
+              <ModusWcMenuItem
+                label="Delete request"
+                value="delete"
+                size="sm"
+                onItemSelect={(e: CustomEvent) => {
+                  closeOverflowMenu(e);
+                  onDelete(request.sourceDaId);
+                }}
+              >
+                <ModusWcIcon slot="start-icon" name="delete" size="sm" decorative />
+              </ModusWcMenuItem>
+            </div>
+          </ModusWcDropdownMenu>
         </div>
       </div>
     </ModusWcCard>

@@ -108,15 +108,14 @@ export interface OrderAuditEntry {
 /**
  * PRD customer-facing order status, independent of invoice state. Delivered
  * orders report as "Shipped"; every hold type reports as "On hold".
- * "Cancelled" is terminal and is not offered as a status filter.
+ * Phase 1 placed-order column — five customer-facing logistics states only.
  */
 export type LogisticsStatus =
   | 'Order submitted'
   | 'Processing'
   | 'Shipped'
   | 'In transit'
-  | 'On hold'
-  | 'Cancelled';
+  | 'On hold';
 
 /** Why an order is on hold; shown alongside the "On hold" status. */
 export type OrderHoldReason = 'Credit hold' | 'Compliance review' | 'Shipping review';
@@ -178,4 +177,5 @@ export interface Order {
   /** Legacy normalized entries for components still mapping from placed orders */
   orderAuditEntries?: OrderAuditEntry[];
   sourcePlacedOrderId: string;
+  paymentTerms?: string;
 }

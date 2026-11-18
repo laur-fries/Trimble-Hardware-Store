@@ -1,47 +1,46 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ModusWcAlert,
   ModusWcBadge,
   ModusWcCard,
   ModusWcTabs,
   ModusWcTypography,
 } from '@trimble-oss/moduswebcomponents-react';
 import type { ITab } from '@trimble-oss/moduswebcomponents';
-import { formatUsd, useCart } from '../cart/CartContext';
-import { findCatalogProduct } from '../catalog/productLookup';
+import { formatUsd, useCart, type ReorderLoadMode } from '../cart/CartContext';
 import OrdersTable from '../components/orders/OrdersTable';
+import PageBreadcrumbs from '../components/PageBreadcrumbs';
 import OrderDetailDrawer, {
   type OrderDetailSubject,
 } from '../components/orders/OrderDetailDrawer';
+import PendingApprovalsTable from '../components/orders/PendingApprovalsTable';
 import OrdersToolbar, {
   DEFAULT_ORDER_FILTERS,
 } from '../components/orders/OrdersToolbar';
-import PendingDiscountCard from '../components/orders/PendingDiscountCard';
-import ReorderDiscontinuedModal, {
-  openReorderDiscontinuedModal,
-  type DiscontinuedReorderLine,
-} from '../components/orders/ReorderDiscontinuedModal';
+import OrderFilterDrawer from '../components/orders/OrderFilterDrawer';
+import { ReorderModal } from '../components/orders/ReorderModal';
+import { buildReorderPlan, type ReorderPlan } from '../orders/reorderPlan';
 import TransactionIssueModal, {
   openTransactionIssueModal,
 } from '../components/orders/TransactionIssueModal';
 import { openDARequestModal } from '../components/da/DARequestModal';
 import { useDaRequests } from '../da/DaContext';
-import {
-  downloadDocumentStub,
-  lineItemToCatalogProduct,
-} from '../orders/lineItemHelpers';
+import { downloadDocumentStub } from '../orders/lineItemHelpers';
 import { mapPlacedOrderToOrder, mapPlacedOrdersToOrders } from '../orders/mapPlacedOrderToOrder';
 import { mapDaListToPending } from '../orders/mapDaToPending';
 import { toOrderRowData } from '../orders/orderRows';
 import {
   filterOrders,
-  filterPendingByQuery,
+  filterPending,
   type OrderListFilters,
+  type OrdersTabIndex,
 } from '../orders/orderFilters';
+import { toPendingApprovalRowData } from '../orders/pendingApprovalRows';
 import AccountAuditLogsTab from '../components/orders/AccountAuditLogsTab';
 import InvoicesTab from '../components/orders/InvoicesTab';
 import {
-  SEED_ACCOUNT_AUDIT_LOGS,
+  buildAccountAuditLogs,
   filterAccountAuditLogs,
 } from '../orders/accountAuditLogsData';
 import {
@@ -50,7 +49,7 @@ import {
   type InvoiceDocumentRow,
 } from '../orders/invoiceDocuments';
 import { SEED_PLACED_ORDERS } from '../orders/placedOrdersData';
-import type { PendingDiscountRequest, PlacedOrder } from '../orders/types';
+import type { LineItem, PendingDiscountRequest, PlacedOrder } from '../orders/types';
 import type { InvoiceDocumentKind, Order } from '../types/order';
 
 const PLACED_TAB_SLOT = 'orders-placed-tab';
@@ -73,7 +72,7 @@ function tabParamFromIndex(index: number): string | null {
 export default function OrdersPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { addQuantities } = useCart();
+  const { items: cartItems, count: cartCount, loadReorder } = useCart();
   const {
     requests,
     deleteRequest,
@@ -83,6 +82,7 @@ export default function OrdersPage() {
   const [filters, setFilters] = useState<OrderListFilters>(
     DEFAULT_ORDER_FILTERS
   );
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const pendingRequests = useMemo(
     () => mapDaListToPending(requests),
     [requests]
@@ -91,19 +91,18 @@ export default function OrdersPage() {
 
   const tabFromUrl = tabIndexFromParam(searchParams.get('tab'));
   const [tab, setTab] = useState(tabFromUrl);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    variant: 'default' | 'success';
+  } | null>(null);
   const [detailSubject, setDetailSubject] = useState<OrderDetailSubject | null>(
     null
   );
   const [detailOpen, setDetailOpen] = useState(false);
   const [supportOrderNumber, setSupportOrderNumber] = useState('');
   const [supportDealerPo, setSupportDealerPo] = useState('');
-  const [reorderLines, setReorderLines] = useState<DiscontinuedReorderLine[]>(
-    []
-  );
-  const [pendingReorder, setPendingReorder] = useState<PlacedOrder | null>(
-    null
-  );
+  const [issueModalGeneration, setIssueModalGeneration] = useState(0);
+  const [pendingReorder, setPendingReorder] = useState<ReorderPlan | null>(null);
 
   const placedById = useMemo(() => {
     const map = new Map<string, PlacedOrder>();
@@ -136,23 +135,38 @@ export default function OrdersPage() {
   };
 
   const filteredPending = useMemo(
-    () => filterPendingByQuery(pendingRequests, filters.query),
-    [pendingRequests, filters.query]
+    () => filterPending(pendingRequests, filters),
+    [pendingRequests, filters]
   );
 
+  const pendingRows = useMemo(
+    () => filteredPending.map(toPendingApprovalRowData),
+    [filteredPending]
+  );
+
+  const pendingByDaId = useMemo(() => {
+    const map = new Map<string, PendingDiscountRequest>();
+    for (const request of pendingRequests) map.set(request.sourceDaId, request);
+    return map;
+  }, [pendingRequests]);
+
   const invoiceDocuments = useMemo(
-    () => filterInvoiceDocuments(buildInvoiceDocuments(mappedOrders), filters.query),
-    [mappedOrders, filters.query]
+    () => filterInvoiceDocuments(buildInvoiceDocuments(mappedOrders), filters),
+    [mappedOrders, filters]
   );
 
   const auditLogs = useMemo(
-    () => filterAccountAuditLogs(SEED_ACCOUNT_AUDIT_LOGS, filters.query),
-    [filters.query]
+    () => filterAccountAuditLogs(buildAccountAuditLogs(mappedOrders), filters),
+    [mappedOrders, filters]
   );
 
   useEffect(() => {
     setTab(tabFromUrl);
   }, [tabFromUrl]);
+
+  useEffect(() => {
+    setFiltersOpen(false);
+  }, [tab]);
 
   const openPendingDaId =
     detailOpen && detailSubject?.kind === 'pending'
@@ -176,8 +190,11 @@ export default function OrdersPage() {
     setDetailSubject({ kind: 'pending', request: mapped, da });
   }, [requests, openPendingDaId]);
 
-  const showToast = (message: string) => {
-    setToast(message);
+  const showToast = (
+    message: string,
+    variant: 'default' | 'success' = 'default'
+  ) => {
+    setToast({ message, variant });
     window.setTimeout(() => setToast(null), 4200);
   };
 
@@ -185,8 +202,8 @@ export default function OrdersPage() {
     () => [
       { slotName: PLACED_TAB_SLOT },
       { slotName: PENDING_TAB_SLOT },
-      { label: 'Invoices & Proformas' },
-      { label: 'Account Audit Logs' },
+      { label: 'Invoices' },
+      { label: 'Audit logs' },
     ],
     []
   );
@@ -246,49 +263,29 @@ export default function OrdersPage() {
     showToast(`Packout list downloaded for ${order.id}`);
   };
 
-  const addPlacedOrderToCart = (order: PlacedOrder, lines?: DiscontinuedReorderLine[]) => {
-    const entries = order.items
-      .map((item) => {
-        const override = lines?.find((l) => l.pn === item.partNumber);
-        if (override?.isDiscontinued && !override.useReplacement) {
-          return null;
-        }
-        const pn =
-          override?.useReplacement && override.replacementPn
-            ? override.replacementPn
-            : item.partNumber;
-        const product =
-          findCatalogProduct(pn) ??
-          lineItemToCatalogProduct({ ...item, partNumber: pn });
-        return { product, quantity: item.quantity };
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => entry != null);
-
-    const addedUnits = entries.reduce((sum, e) => sum + e.quantity, 0);
-    addQuantities(entries);
-    showToast(`Added ${addedUnits} units from ${order.id} to cart`);
+  const commitReorder = (plan: ReorderPlan, mode: ReorderLoadMode) => {
+    loadReorder(plan.entries, mode, plan.summary);
+    setPendingReorder(null);
+    closeDetail();
+    navigate('/cart');
   };
 
-  const handleReorderAll = (order: PlacedOrder) => {
-    const mapped = mapPlacedOrderToOrder(order);
-    const discontinued = mapped.lineItems.filter((line) => line.isDiscontinued);
-    if (discontinued.length > 0) {
-      setPendingReorder(order);
-      setReorderLines(
-        mapped.lineItems.map((line) => ({
-          ...line,
-          useReplacement: false,
-        }))
-      );
-      openReorderDiscontinuedModal();
+  const startReorder = (order: PlacedOrder, items?: LineItem[]) => {
+    const plan = buildReorderPlan(order, items);
+    if (plan.entries.length === 0) return;
+    if (cartItems.length === 0) {
+      commitReorder(plan, 'append');
       return;
     }
-    addPlacedOrderToCart(order);
+    setPendingReorder(plan);
   };
+
+  const handleReorderAll = (order: PlacedOrder) => startReorder(order);
 
   const handleReportIssue = (order: Order) => {
     setSupportOrderNumber(order.salesOrderNumber);
     setSupportDealerPo(order.dealerPoNumber);
+    setIssueModalGeneration((generation) => generation + 1);
     openTransactionIssueModal();
   };
 
@@ -304,68 +301,87 @@ export default function OrdersPage() {
   return (
     <div className="page-container py-8">
       <div className="mb-4 flex flex-col gap-2">
-        <ModusWcTypography
-          hierarchy="h1"
-          size="2xl"
-          weight="semibold"
-          label="Your Orders"
-        />
-        <ModusWcTypography
-          hierarchy="p"
-          size="sm"
-          customClass="text-[var(--modus-wc-color-base-content-low-contrast)]"
-          label="Track placed sales orders, discretionary discount approvals, invoices, and account activity (retained for five years)."
-        />
+        <div className="page-title-block">
+          <PageBreadcrumbs items={[{ label: 'Your Orders' }]} />
+          <ModusWcTypography
+            hierarchy="h1"
+            size="2xl"
+            weight="semibold"
+            label="Your Orders"
+          />
+        </div>
       </div>
 
-      <OrdersToolbar filters={filters} onChange={setFilters} />
-
       {toast ? (
-        <div className="mb-4" role="status" aria-live="polite">
-          <ModusWcTypography
-            hierarchy="p"
-            size="sm"
-            weight="semibold"
-            label={toast}
-          />
+        <div className="orders-page-toast mb-4" role="status" aria-live="polite">
+          {toast.variant === 'success' ? (
+            <ModusWcAlert
+              variant="success"
+              icon="check_circle"
+              alertTitle="Issue reported"
+              alertDescription={toast.message}
+            />
+          ) : (
+            <ModusWcTypography
+              hierarchy="p"
+              size="sm"
+              weight="semibold"
+              label={toast.message}
+            />
+          )}
         </div>
       ) : null}
 
-      <ModusWcTabs
-        size="md"
-        tabStyle="bordered"
-        tabs={tabs}
-        activeTabIndex={tab}
-        aria-label="Orders sections"
-        onTabChange={(
-          e: CustomEvent<{ previousTab: number; newTab: number }>
-        ) => setActiveTab(e.detail.newTab)}
-      >
-        <span slot={PLACED_TAB_SLOT} className="inline-flex items-center gap-2">
-          Placed Orders
-          <ModusWcBadge color="tertiary" size="sm" variant="counter">
-            {String(placedRows.length)}
-          </ModusWcBadge>
-        </span>
-        <span
-          slot={PENDING_TAB_SLOT}
-          className="inline-flex items-center gap-2"
+      <div className="orders-tabs">
+        <ModusWcTabs
+          size="md"
+          tabStyle="bordered"
+          tabs={tabs}
+          activeTabIndex={tab}
+          aria-label="Orders sections"
+          onTabChange={(
+            e: CustomEvent<{ previousTab: number; newTab: number }>
+          ) => setActiveTab(e.detail.newTab)}
         >
-          Pending Approvals
-          <span
-            className="orders-pending-count"
-            hidden={activePendingCount === 0}
-            aria-hidden={activePendingCount === 0}
-          >
-            <ModusWcBadge color="primary" size="sm" variant="counter">
-              {activePendingCount > 99 ? '99+' : String(activePendingCount)}
-            </ModusWcBadge>
+          <span slot={PLACED_TAB_SLOT} className="inline-flex items-center gap-2">
+            Placed orders
           </span>
-        </span>
-      </ModusWcTabs>
+          <span
+            slot={PENDING_TAB_SLOT}
+            className="inline-flex items-center gap-2"
+          >
+            Pending approvals
+            <span
+              className="orders-pending-count"
+              hidden={activePendingCount === 0}
+              aria-hidden={activePendingCount === 0}
+            >
+              <ModusWcBadge key={activePendingCount} color="primary" size="sm" variant="counter">
+                {activePendingCount > 99 ? '99+' : String(activePendingCount)}
+              </ModusWcBadge>
+            </span>
+          </span>
+        </ModusWcTabs>
+      </div>
+
+      <OrdersToolbar
+        activeTab={tab as OrdersTabIndex}
+        filters={filters}
+        onChange={setFilters}
+        filtersOpen={filtersOpen}
+        onOpenFilters={() => setFiltersOpen(true)}
+      />
+
+      <OrderFilterDrawer
+        activeTab={tab as OrdersTabIndex}
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        filters={filters}
+        onApply={setFilters}
+      />
 
       <div
-        className="orders-tab-panel mt-6"
+        className="orders-tab-panel mt-4"
         hidden={tab !== 0}
         aria-hidden={tab !== 0}
       >
@@ -404,7 +420,7 @@ export default function OrdersPage() {
       </div>
 
       <div
-        className="orders-tab-panel mt-6"
+        className="orders-tab-panel mt-4"
         hidden={tab !== 1}
         aria-hidden={tab !== 1}
       >
@@ -426,43 +442,48 @@ export default function OrdersPage() {
             </div>
           </ModusWcCard>
         ) : (
-          <ul className="flex flex-col gap-3" aria-label="Pending orders">
-            {filteredPending.map((request) => (
-              <li key={request.requestId}>
-                <PendingDiscountCard
-                  request={request}
-                  onViewProposal={openPendingDetail}
-                  onDelete={(id) => {
-                    deleteRequest(id);
-                    if (
-                      detailSubject?.kind === 'pending' &&
-                      detailSubject.request.sourceDaId === id
-                    ) {
-                      closeDetail();
-                    }
-                  }}
-                  onCheckout={(id) =>
-                    navigate('/checkout', { state: { lockedDaId: id } })
-                  }
-                  onResubmit={() => {
-                    openDARequestModal();
-                    showToast('Re-submit your discretionary discount request.');
-                  }}
-                  onEditResubmit={() => {
-                    openDARequestModal();
-                    showToast(
-                      'Discretionary discount modal opened with your prior request (prototype).'
-                    );
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+          <PendingApprovalsTable
+            rows={pendingRows}
+            onViewProposal={(id) => {
+              const request = pendingByDaId.get(id);
+              if (request) openPendingDetail(request);
+            }}
+            onDelete={(id) => {
+              deleteRequest(id);
+              if (
+                detailSubject?.kind === 'pending' &&
+                detailSubject.request.sourceDaId === id
+              ) {
+                closeDetail();
+              }
+            }}
+            onCheckout={(id) =>
+              navigate('/checkout', { state: { lockedDaId: id } })
+            }
+            onResubmit={() => {
+              openDARequestModal();
+              showToast('Re-submit your discretionary discount request.');
+            }}
+            onEditResubmit={() => {
+              openDARequestModal();
+              showToast(
+                'Discretionary discount modal opened with your prior request (prototype).'
+              );
+            }}
+            onRevertToStandardCart={(id) => {
+              const request = pendingByDaId.get(id);
+              showToast(
+                request
+                  ? `Reverted ${request.requestId} to a standard cart (prototype).`
+                  : 'Reverted to a standard cart (prototype).'
+              );
+            }}
+          />
         )}
       </div>
 
       <div
-        className="orders-tab-panel mt-6"
+        className="orders-tab-panel mt-4"
         hidden={tab !== 2}
         aria-hidden={tab !== 2}
       >
@@ -473,7 +494,7 @@ export default function OrdersPage() {
       </div>
 
       <div
-        className="orders-tab-panel mt-6"
+        className="orders-tab-panel mt-4"
         hidden={tab !== 3}
         aria-hidden={tab !== 3}
       >
@@ -487,6 +508,25 @@ export default function OrdersPage() {
         onDownloadDocument={(so, kind) =>
           withPlaced(so, (placed) => downloadInvoice(placed, kind))
         }
+        onPackout={(so) => withPlaced(so, handlePackout)}
+        onReorder={(so) => withPlaced(so, handleReorderAll)}
+        onReorderItem={(so, item) =>
+          withPlaced(so, (placed) => startReorder(placed, [item]))
+        }
+        onReportIssue={(so) => {
+          const order = mappedOrders.find((o) => o.salesOrderNumber === so);
+          if (order) handleReportIssue(order);
+        }}
+        onViewAuditLog={(so) => {
+          setFilters((current) => ({
+            ...current,
+            query: so,
+            auditAction: 'all',
+            auditTimeframe: '4y',
+          }));
+          setActiveTab(3);
+          closeDetail();
+        }}
         onSimulate={(id, status) => {
           const request = requests.find((r) => r.id === id);
           simulateStatus(id, status);
@@ -506,17 +546,22 @@ export default function OrdersPage() {
       <TransactionIssueModal
         salesOrderNumber={supportOrderNumber}
         dealerPoNumber={supportDealerPo}
-        onSubmit={() =>
-          showToast(`Support request logged for ${supportOrderNumber}.`)
-        }
+        openGeneration={issueModalGeneration}
+        onSubmit={(payload) => {
+          showToast(
+            `Your request for ${payload.salesOrderNumber} was submitted. Trimble Dealer Support will follow up using your TID on file.`,
+            'success'
+          );
+        }}
       />
 
-      <ReorderDiscontinuedModal
-        lines={reorderLines}
-        onConfirm={(lines) => {
-          if (pendingReorder) addPlacedOrderToCart(pendingReorder, lines);
-          setPendingReorder(null);
-        }}
+      <ReorderModal
+        isOpen={pendingReorder != null}
+        existingCartCount={cartCount}
+        summary={pendingReorder?.summary ?? null}
+        onConfirmAppend={() => pendingReorder && commitReorder(pendingReorder, 'append')}
+        onConfirmReplace={() => pendingReorder && commitReorder(pendingReorder, 'replace')}
+        onCancel={() => setPendingReorder(null)}
       />
     </div>
   );
