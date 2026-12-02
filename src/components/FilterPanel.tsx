@@ -6,7 +6,11 @@ import {
   ModusWcRadio,
   ModusWcTypography,
 } from '@trimble-oss/moduswebcomponents-react';
-import { filterGroups } from '../catalogData';
+import {
+  ALL_OPTION,
+  filterGroups,
+  isFilterGroupVisible,
+} from '../catalogData';
 import { readInputChecked } from '../utils/modusFormEvents';
 
 export type FilterSelection = Record<string, string[]>;
@@ -40,6 +44,7 @@ export default function FilterPanel({
   const [expanded, setExpanded] = useState<Record<string, boolean>>(
     Object.fromEntries(filterGroups.map((g) => [g.id, true]))
   );
+  const [allResetKey, setAllResetKey] = useState(0);
 
   return (
     <aside aria-label="Product filters" className="flex flex-col gap-2">
@@ -82,7 +87,11 @@ export default function FilterPanel({
 
       <div className="filter-sections">
         {filterGroups.map((group) => (
-          <div key={group.id} className="filter-section">
+          <div
+            key={group.id}
+            className="filter-section"
+            hidden={!isFilterGroupVisible(group, selected)}
+          >
             <ModusWcCollapse
               bordered={false}
               options={{ title: group.heading, size: 'md' }}
@@ -104,16 +113,34 @@ export default function FilterPanel({
                         }}
                       />
                     ))
-                  : group.options.map((option) => (
-                      <ModusWcCheckbox
-                        key={option.value}
-                        label={option.label}
-                        value={(selected[group.id] ?? []).includes(option.value)}
-                        onInputChange={(e: CustomEvent) =>
-                          onChange(group.id, option.value, 'checkbox', readInputChecked(e))
-                        }
-                      />
-                    ))}
+                  : group.options.map((option) => {
+                      const chosen = (selected[group.id] ?? []).filter(
+                        (value) => value !== ALL_OPTION
+                      );
+                      if (option.value === ALL_OPTION) {
+                        return (
+                          <ModusWcCheckbox
+                            key={`${option.value}-${allResetKey}`}
+                            label={option.label}
+                            value={chosen.length === 0}
+                            onInputChange={() => {
+                              onChange(group.id, ALL_OPTION, 'checkbox', true);
+                              setAllResetKey((k) => k + 1);
+                            }}
+                          />
+                        );
+                      }
+                      return (
+                        <ModusWcCheckbox
+                          key={option.value}
+                          label={option.label}
+                          value={chosen.includes(option.value)}
+                          onInputChange={(e: CustomEvent) =>
+                            onChange(group.id, option.value, 'checkbox', readInputChecked(e))
+                          }
+                        />
+                      );
+                    })}
               </div>
             </ModusWcCollapse>
           </div>

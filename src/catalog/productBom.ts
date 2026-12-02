@@ -81,39 +81,43 @@ const INSTALL_GUIDE: InboxTemplateLine = {
   qty: 1,
 };
 
-/** Standard factory box contents by primary product-type facet. */
+/** Standard factory box contents by category (accessories keyed by sub-type). */
 const INBOX_TEMPLATES: Record<string, InboxTemplateLine[]> = {
-  'GNSS Receivers & Smart Antennas': [
+  'GNSS receivers & smart antennas': [
     { suffix: 'PSU', title: 'AC power adapter', description: 'Universal 100–240 V wall charger', qty: 1 },
     { suffix: 'USB', title: 'USB-C data cable', description: 'Data transfer and firmware updates', qty: 1 },
     { sparePn: '58957-10', qty: 1 },
     QUICK_START,
   ],
-  'Total Stations & Scanners': [
+  'Total stations & scanners': [
     { suffix: 'BAT', title: 'Rechargeable Li-ion battery', description: 'Internal hot-swap power cell', qty: 2 },
     { suffix: 'CHG', title: 'Battery charger', description: 'Dual-bay desktop charger', qty: 1 },
     { suffix: 'CASE', title: 'Hard transport case', description: 'Foam-fitted instrument case', qty: 1 },
     { sparePn: 'PM200-00', qty: 1 },
     QUICK_START,
   ],
-  'Controllers & Data Collectors': [
+  'Controllers & data collectors': [
     { suffix: 'STR', title: 'Hand strap', description: 'Adjustable rear grip strap', qty: 1 },
     { suffix: 'STY', title: 'Tethered stylus', description: 'Capacitive stylus with lanyard', qty: 1 },
     { sparePn: 'PM200-00', qty: 1 },
     QUICK_START,
   ],
-  'On-Machine Radios & Gateways': [
+  'On-machine radios & gateways': [
     { suffix: 'ANT', title: 'Whip antenna', description: 'UHF antenna for correction broadcast', qty: 1 },
     { suffix: 'MNT', title: 'Mounting bracket hardware', description: 'Vibration-rated machine mount', qty: 1 },
     { sparePn: 'SECO-CBL-05', qty: 1 },
     QUICK_START,
   ],
-  'Accessories (Power, Brackets, Cases)': [
+  'Power & batteries': [
     { suffix: 'HW', title: 'Mounting hardware pack', description: 'Bolts, washers, and brackets', qty: 1 },
     { sparePn: '58957-10', qty: 1 },
     INSTALL_GUIDE,
   ],
-  'Cables & Harnesses': [
+  'Mounts & brackets': [
+    { suffix: 'HW', title: 'Mounting hardware pack', description: 'Bolts, washers, and brackets', qty: 1 },
+    INSTALL_GUIDE,
+  ],
+  'Cables & harnesses': [
     { suffix: 'TIE', title: 'Cable ties', description: 'UV-resistant routing ties', qty: 4 },
     { sparePn: 'SECO-CBL-05', qty: 1 },
     INSTALL_GUIDE,
@@ -137,8 +141,8 @@ function shortDescription(text: string): string {
 }
 
 function standardInboxContents(product: CatalogProduct): UniversalBomRow[] {
-  const productType = product.facets['product-type']?.[0] ?? '';
-  const template = INBOX_TEMPLATES[productType] ?? DEFAULT_INBOX;
+  const template =
+    INBOX_TEMPLATES[product.accessorySubType ?? product.category] ?? DEFAULT_INBOX;
   return template.flatMap((line): UniversalBomRow[] => {
     if ('sparePn' in line) {
       const spare = catalogSkuForPn(line.sparePn);

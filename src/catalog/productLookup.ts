@@ -52,6 +52,8 @@ export function resolveDisplayProduct(idOrPn: string): CatalogProduct | undefine
       listPrice: bomItem.unitPrice,
       image: bomItem.image || parent.image,
       stock: bomItem.stock || parent.stock,
+      category: parent.category,
+      segments: parent.segments,
       facets: parent.facets,
     };
   }

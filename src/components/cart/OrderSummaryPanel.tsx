@@ -14,6 +14,7 @@ import {
   type OrderBreakdown,
 } from '../../cart/orderPricing';
 import { readInputString } from '../../utils/modusFormEvents';
+import { SEGMENTS, type Segment } from '../../catalogData';
 
 const CHECKOUT_BLOCKED_TOOLTIP =
   'Resolve discontinued cart items to enable checkout.';
@@ -55,6 +56,8 @@ export default function OrderSummaryPanel({
     const promoSavings = resolvePromoSavings(appliedPromo, base.dealerSubtotal);
     return buildOrderBreakdown(lines, promoSavings);
   }, [lines, appliedPromo]);
+
+  const orderSegments = useMemo(() => primarySegmentsFor(lines), [lines]);
 
   const isEmpty = itemCount === 0;
   const checkoutDisabled = isEmpty || checkoutBlocked;
@@ -170,6 +173,16 @@ export default function OrderSummaryPanel({
             />
           </div>
 
+          {orderSegments.length > 1 ? (
+            <div className="cart-multi-segment-note" role="note">
+              <ModusWcTypography hierarchy="p" size="xs">
+                <strong>Multi-segment order:</strong> Items across{' '}
+                {joinSegments(orderSegments)} will consolidate onto a single
+                Sales Order and invoice.
+              </ModusWcTypography>
+            </div>
+          ) : null}
+
           <div className="flex flex-col gap-2">
             <ModusWcTooltip
               content={CHECKOUT_BLOCKED_TOOLTIP}
@@ -230,6 +243,21 @@ export default function OrderSummaryPanel({
       </ModusWcCard>
     </aside>
   );
+}
+
+/** Distinct primary segments in the cart, in catalog segment order. */
+function primarySegmentsFor(lines: CartLine[]): Segment[] {
+  const primaries = new Set(
+    lines
+      .map((line) => line.product.segments[0])
+      .filter((segment): segment is Segment => Boolean(segment))
+  );
+  return SEGMENTS.filter((segment) => primaries.has(segment));
+}
+
+function joinSegments(segments: Segment[]): string {
+  if (segments.length <= 2) return segments.join(' & ');
+  return `${segments.slice(0, -1).join(', ')} & ${segments[segments.length - 1]}`;
 }
 
 function resolvePromoSavings(

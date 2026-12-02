@@ -20,7 +20,10 @@ import {
   ALL_OPTION,
   catalogProducts,
   filterGroups,
+  isFilterGroupVisible,
   parsePrice,
+  productFilterValues,
+  SEGMENT_FILTER_ID,
   sortOptions,
 } from '../catalogData';
 import { searchCatalogProducts } from '../catalog/searchProducts';
@@ -31,7 +34,7 @@ import {
 } from '../hooks/useMediaQuery';
 import { readInputString } from '../utils/modusFormEvents';
 
-const DEFAULT_SELECTION: FilterSelection = { industry: [ALL_OPTION] };
+const DEFAULT_SELECTION: FilterSelection = { [SEGMENT_FILTER_ID]: [] };
 const PAGE_SIZE = 9;
 
 interface CatalogLocationState {
@@ -57,7 +60,7 @@ export default function ShopHardwarePage() {
   const [sort, setSort] = useState('featured');
   const [selected, setSelected] = useState<FilterSelection>(() =>
     industryFromNav
-      ? { industry: [industryFromNav] }
+      ? { [SEGMENT_FILTER_ID]: [industryFromNav] }
       : DEFAULT_SELECTION
   );
   const [page, setPage] = useState(1);
@@ -74,7 +77,7 @@ export default function ShopHardwarePage() {
 
   useEffect(() => {
     if (!industryFromNav) return;
-    setSelected({ industry: [industryFromNav] });
+    setSelected({ [SEGMENT_FILTER_ID]: [industryFromNav] });
     setPage(1);
   }, [industryFromNav]);
 
@@ -106,14 +109,20 @@ export default function ShopHardwarePage() {
     setSelected((prev) => {
       const current = prev[groupId] ?? [];
       let next: string[];
-      if (type === 'radio') {
+      if (option === ALL_OPTION) {
+        next = [];
+      } else if (type === 'radio') {
         next = checked ? [option] : current.filter((o) => o !== option);
       } else {
         next = checked
           ? [...current, option]
           : current.filter((o) => o !== option);
       }
-      return { ...prev, [groupId]: next };
+      const updated = { ...prev, [groupId]: next };
+      for (const group of filterGroups) {
+        if (!isFilterGroupVisible(group, updated)) updated[group.id] = [];
+      }
+      return updated;
     });
   };
 
@@ -139,7 +148,8 @@ export default function ShopHardwarePage() {
           (value) => value !== ALL_OPTION
         );
         if (chosen.length === 0) return true;
-        const productValues = product.facets[group.id] ?? [];
+        if (!isFilterGroupVisible(group, selected)) return true;
+        const productValues = productFilterValues(product, group.id);
         return chosen.some((value) => productValues.includes(value));
       })
     );

@@ -11,7 +11,13 @@ import { productDetailPath } from '../catalog/productLookup';
 import DiscontinuedBadge from './DiscontinuedBadge';
 import KitBadge from './KitBadge';
 import ProductImage from './ProductImage';
-import { resolveListPrice, type CatalogProduct } from '../catalogData';
+import {
+  ACCESSORIES_CATEGORY,
+  formatSegments,
+  resolveListPrice,
+  shortSystemName,
+  type CatalogProduct,
+} from '../catalogData';
 
 /**
  * Splits a display price like "$1,180.00" into the whole-dollar part
@@ -48,6 +54,12 @@ export default function ProductCard({
   const discontinued = isDiscontinuedProduct(product);
   const replacement = product.replacementProduct;
   const inCart = !discontinued && cartQuantity > 0;
+  const fitsCaption =
+    product.category === ACCESSORIES_CATEGORY && product.compatibleWith?.length
+      ? `Fits: ${product.compatibleWith
+          .map((ref) => shortSystemName(ref.name))
+          .join(', ')}`
+      : null;
 
   const goToReplacement = () => {
     if (!replacement) return;
@@ -79,9 +91,16 @@ export default function ProductCard({
           <ModusWcTypography
             hierarchy="p"
             size="xs"
-            customClass="part-number"
-            label={`PN: ${product.partNumber}`}
-          />
+            customClass="product-card-meta min-w-0"
+          >
+            <span className="part-number">PN: {product.partNumber}</span>
+            {product.segments.length > 0 ? (
+              <span className="product-segments">
+                {' · '}
+                {formatSegments(product.segments)}
+              </span>
+            ) : null}
+          </ModusWcTypography>
           {discontinued ? (
             <DiscontinuedBadge />
           ) : (
@@ -109,6 +128,15 @@ export default function ProductCard({
         >
           {product.description}
         </ModusWcTypography>
+
+        {fitsCaption ? (
+          <ModusWcTypography
+            hierarchy="p"
+            size="xs"
+            customClass="product-card-fits truncate"
+            label={fitsCaption}
+          />
+        ) : null}
 
         <div className="mt-auto flex flex-wrap items-baseline gap-2 pt-1">
           <div

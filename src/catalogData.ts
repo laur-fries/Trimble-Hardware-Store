@@ -62,8 +62,114 @@ export interface CatalogProduct {
   hazmat?: boolean;
   /** Sub-parts included in a kit, listed in the BOM quick view. */
   bom?: BomItem[];
+  /** Top-level product type; every accessory shares the single `Accessories` category. */
+  category: ProductCategory;
+  /** Accessory grouping within `Accessories`. */
+  accessorySubType?: AccessorySubType;
+  /**
+   * Business segments one canonical SKU serves. Shared SKUs list several
+   * segments but exist once in the catalog; the first entry is the primary segment.
+   */
+  segments: BusinessSegment[];
+  /** Accessories: parent systems this part fits. */
+  compatibleWith?: CompatibleSystemRef[];
+  /** Parent systems: accessory PNs that fit (derived from accessory `compatibleWith`). */
+  compatibleAccessoryPNs?: string[];
   /** Filterable attributes keyed by FilterGroup id. */
   facets: Record<string, string[]>;
+}
+
+export type BusinessSegment = 'Geospatial' | 'Civil' | 'Building';
+/** @deprecated Alias kept for existing imports — use `BusinessSegment`. */
+export type Segment = BusinessSegment;
+
+export const SEGMENTS: readonly BusinessSegment[] = ['Geospatial', 'Civil', 'Building'];
+
+export type ProductCategory =
+  | 'GNSS receivers & smart antennas'
+  | 'Total stations & scanners'
+  | 'Controllers & data collectors'
+  | 'On-machine radios & gateways'
+  | 'Accessories';
+
+export const PRODUCT_CATEGORIES: readonly ProductCategory[] = [
+  'GNSS receivers & smart antennas',
+  'Total stations & scanners',
+  'Controllers & data collectors',
+  'On-machine radios & gateways',
+  'Accessories',
+];
+
+export const ACCESSORIES_CATEGORY: ProductCategory = 'Accessories';
+
+export type AccessorySubType =
+  | 'Power & batteries'
+  | 'Cables & harnesses'
+  | 'Mounts & brackets'
+  | 'Cases & transport';
+
+export interface CompatibleSystemRef {
+  partNumber: string;
+  name: string;
+  segments: BusinessSegment[];
+}
+
+/** Canonical parent systems that shared accessories reference. */
+export const PARENT_SYSTEMS = {
+  R780: {
+    partNumber: '82758-00',
+    name: 'Trimble R780 GNSS Receiver',
+    segments: ['Geospatial', 'Civil'],
+  },
+  TSC7: {
+    partNumber: '121760-00',
+    name: 'Trimble TSC7 Field Controller',
+    segments: ['Geospatial', 'Civil', 'Building'],
+  },
+  TD540: {
+    partNumber: '134900-01',
+    name: 'Trimble Earthworks TD540 Display',
+    segments: ['Civil'],
+  },
+  SX12: {
+    partNumber: '118500-00',
+    name: 'Trimble SX12 Scanning Total Station',
+    segments: ['Geospatial', 'Building'],
+  },
+} satisfies Record<string, CompatibleSystemRef>;
+
+/** Filter group whose options match `product.segments` instead of a facet. */
+export const SEGMENT_FILTER_ID = 'industry';
+export const CATEGORY_FILTER_ID = 'product-type';
+export const COMPATIBLE_WITH_FILTER_ID = 'compatible-with';
+export const ACCESSORY_TYPE_FILTER_ID = 'accessory-type';
+
+export function formatSegments(segments: readonly BusinessSegment[]): string {
+  return segments.join(' · ');
+}
+
+/** Model token of a system name, e.g. "Trimble Earthworks TD540 Display" → "TD540". */
+export function shortSystemName(name: string): string {
+  return name.split(/\s+/).find((word) => /\d/.test(word)) ?? name;
+}
+
+/** Values a product exposes for a filter group (segments / category / compatibility / facets). */
+export function productFilterValues(
+  product: CatalogProduct,
+  groupId: string
+): readonly string[] {
+  switch (groupId) {
+    case SEGMENT_FILTER_ID:
+      return product.segments;
+    case CATEGORY_FILTER_ID:
+      return [product.category];
+    case COMPATIBLE_WITH_FILTER_ID:
+      return (product.compatibleWith ?? []).map((ref) => ref.partNumber);
+    case ACCESSORY_TYPE_FILTER_ID:
+      return product.accessorySubType ? [product.accessorySubType] : [];
+    default:
+      return product.facets[groupId] ?? [];
+  }
 }
 
 /**
@@ -81,9 +187,24 @@ export interface FilterGroup {
   heading: string;
   type: 'radio' | 'checkbox';
   options: FilterOption[];
+  /** Only shown while browsing accessories (Accessories checked, or no product type checked). */
+  accessoryFacet?: boolean;
 }
 
-/** Sentinel option (radio) meaning "no industry filter". */
+/** Accessory facets appear when Accessories is checked or no product type narrows the list. */
+export function isAccessoryBrowsing(selected: Record<string, string[]>): boolean {
+  const types = selected[CATEGORY_FILTER_ID] ?? [];
+  return types.length === 0 || types.includes(ACCESSORIES_CATEGORY);
+}
+
+export function isFilterGroupVisible(
+  group: FilterGroup,
+  selected: Record<string, string[]>
+): boolean {
+  return !group.accessoryFacet || isAccessoryBrowsing(selected);
+}
+
+/** Sentinel option meaning "no segment filter" — active whenever no segment is checked. */
 export const ALL_OPTION = 'All';
 
 /** Options whose display label matches their value verbatim. */
@@ -91,27 +212,41 @@ const opt = (value: string, label: string = value): FilterOption => ({ value, la
 
 export const filterGroups: FilterGroup[] = [
   {
-    id: 'industry',
+    id: SEGMENT_FILTER_ID,
     heading: 'Industry',
-    type: 'radio',
+    type: 'checkbox',
     options: [
-      opt(ALL_OPTION),
-      opt('Geospatial'),
-      opt('Civil Construction', 'Civil'),
-      opt('Building Construction', 'Building'),
+      opt(ALL_OPTION, 'All industries'),
+      ...SEGMENTS.map((segment) => opt(segment)),
     ],
   },
   {
-    id: 'product-type',
+    id: CATEGORY_FILTER_ID,
     heading: 'Product type',
     type: 'checkbox',
+    options: PRODUCT_CATEGORIES.map((category) => opt(category)),
+  },
+  {
+    id: COMPATIBLE_WITH_FILTER_ID,
+    heading: 'Compatible with system',
+    type: 'checkbox',
+    accessoryFacet: true,
     options: [
-      opt('GNSS Receivers & Smart Antennas', 'GNSS receivers & smart antennas'),
-      opt('Total Stations & Scanners', 'Total stations & scanners'),
-      opt('Controllers & Data Collectors', 'Controllers & data collectors'),
-      opt('On-Machine Radios & Gateways', 'On-machine radios & gateways'),
-      opt('Accessories (Power, Brackets, Cases)', 'Accessories (power, brackets, cases)'),
-      opt('Cables & Harnesses', 'Cables & harnesses'),
+      opt(PARENT_SYSTEMS.R780.partNumber, 'Trimble R780'),
+      opt(PARENT_SYSTEMS.TSC7.partNumber, 'Trimble TSC7'),
+      opt(PARENT_SYSTEMS.TD540.partNumber, 'Earthworks TD540'),
+      opt(PARENT_SYSTEMS.SX12.partNumber, 'Trimble SX12'),
+    ],
+  },
+  {
+    id: ACCESSORY_TYPE_FILTER_ID,
+    heading: 'Accessory type',
+    type: 'checkbox',
+    accessoryFacet: true,
+    options: [
+      opt('Power & batteries'),
+      opt('Cables & harnesses'),
+      opt('Mounts & brackets'),
     ],
   },
   {
@@ -163,7 +298,7 @@ export function resolveListPrice(product: CatalogProduct): string {
   return formatCatalogPrice(Math.round(dealer * 1.1 * 100) / 100);
 }
 
-export const catalogProducts: CatalogProduct[] = [
+const baseCatalogProducts: CatalogProduct[] = [
   {
     id: 'prod-1',
     name: 'Trimble R780 GNSS Receiver',
@@ -175,9 +310,9 @@ export const catalogProducts: CatalogProduct[] = [
     image: '/products/gnss-receiver.png',
     stock: 'in-stock',
     finish: 'Trimble Yellow',
+    category: 'GNSS receivers & smart antennas',
+    segments: ['Geospatial', 'Civil'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['GNSS Receivers & Smart Antennas'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Site Positioning Systems (SPS)', 'Survey & Optical Systems'],
@@ -192,9 +327,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$7,420.00',
     image: '/products/field-controller.png',
     stock: 'limited',
+    category: 'Controllers & data collectors',
+    segments: ['Geospatial', 'Civil', 'Building'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Site Positioning Systems (SPS)', 'Survey & Optical Systems'],
@@ -219,9 +354,9 @@ export const catalogProducts: CatalogProduct[] = [
       name: 'Trimble S9 HP Robotic Total Station',
       price: '$29,900.00',
     },
+    category: 'Total stations & scanners',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Total Stations & Scanners'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Survey & Optical Systems', 'Mobile Mapping & Reality Capture'],
@@ -292,9 +427,11 @@ export const catalogProducts: CatalogProduct[] = [
         stock: 'out-of-stock',
       },
     ],
+    category: 'Accessories',
+    accessorySubType: 'Power & batteries',
+    compatibleWith: [PARENT_SYSTEMS.R780, PARENT_SYSTEMS.TSC7, PARENT_SYSTEMS.TD540],
+    segments: ['Geospatial', 'Civil', 'Building'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Accessories (Power, Brackets, Cases)'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -311,9 +448,9 @@ export const catalogProducts: CatalogProduct[] = [
     image: '/products/radio-module.png',
     stock: 'in-stock',
     bom: [{ pn: '01001-00', name: 'Trimble TDL 450 Radio Module', qty: 1 }],
+    category: 'On-machine radios & gateways',
+    segments: ['Civil', 'Geospatial'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['On-Machine Radios & Gateways'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar', 'Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)', 'Site Positioning Systems (SPS)'],
@@ -321,17 +458,19 @@ export const catalogProducts: CatalogProduct[] = [
   },
   {
     id: 'prod-6',
-    name: 'Trimble GNSS Cable Harness',
+    name: '7-Pin Lemo to USB-C Data & Power Cable',
     description:
-      'Field-serviceable power and data cable harness for machine-mounted GNSS and radio components.',
+      'Ruggedized 7-pin Lemo to USB-C lead for data transfer and field power between GNSS receivers, machine displays, and controllers.',
     partNumber: '58957-10',
     price: '$310.00',
     listPrice: '$345.00',
     image: '/products/cable-harness.png',
     stock: 'limited',
+    category: 'Accessories',
+    accessorySubType: 'Cables & harnesses',
+    compatibleWith: [PARENT_SYSTEMS.R780, PARENT_SYSTEMS.TD540],
+    segments: ['Geospatial', 'Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Cables & Harnesses'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -382,9 +521,9 @@ export const catalogProducts: CatalogProduct[] = [
         ],
       },
     ],
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar', 'Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -406,9 +545,9 @@ export const catalogProducts: CatalogProduct[] = [
       { pn: 'MS992-00', name: 'MS992 GNSS Antenna', qty: 2 },
       { pn: '58957-10', name: 'In-Cab Harness', qty: 1 },
     ],
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar', 'John Deere', 'Volvo'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -424,9 +563,9 @@ export const catalogProducts: CatalogProduct[] = [
     image: '/products/cat-grade-display.png',
     stock: 'limited',
     finish: 'CAT Yellow',
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -442,9 +581,9 @@ export const catalogProducts: CatalogProduct[] = [
     image: '/products/display-cat-ct210.png',
     stock: 'in-stock',
     finish: 'CAT Yellow',
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -468,9 +607,9 @@ export const catalogProducts: CatalogProduct[] = [
       { pn: '57402-00', name: 'RAM Mount Bracket', qty: 1 },
       { pn: '58957-10', name: 'Display Power/Data Harness', qty: 1 },
     ],
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar', 'Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -485,9 +624,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$6,320.00',
     image: '/products/display-trimble-cb450.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -502,9 +641,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$9,880.00',
     image: '/products/display-trimble-l2050.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['John Deere'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -519,9 +658,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$3,410.00',
     image: '/products/display-blue-compact.png',
     stock: 'limited',
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Spectra Geospatial'],
       'machine-compatibility': ['Volvo'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -536,9 +675,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$5,760.00',
     image: '/products/display-blue-wide.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Spectra Geospatial'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -555,9 +694,9 @@ export const catalogProducts: CatalogProduct[] = [
     stock: 'out-of-stock',
     isDiscontinued: true,
     discontinuationDate: 'January 8, 2025',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -572,9 +711,10 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$980.00',
     image: '/products/power-module-a.png',
     stock: 'in-stock',
+    category: 'Accessories',
+    accessorySubType: 'Power & batteries',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Accessories (Power, Brackets, Cases)'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -589,9 +729,10 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$640.00',
     image: '/products/power-module-b.png',
     stock: 'in-stock',
+    category: 'Accessories',
+    accessorySubType: 'Power & batteries',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Accessories (Power, Brackets, Cases)'],
       brand: ['Trimble'],
       'machine-compatibility': ['Volvo'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -606,9 +747,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$12,600.00',
     image: '/products/display-earthworks.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar', 'Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -623,9 +764,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$4,220.00',
     image: '/products/display-compact-dark.png',
     stock: 'limited',
+    category: 'Controllers & data collectors',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['John Deere'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -640,9 +781,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$8,150.00',
     image: '/products/display-incab.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -657,9 +798,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$5,940.00',
     image: '/products/controller-compact.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Survey & Optical Systems', 'Site Positioning Systems (SPS)'],
@@ -682,9 +823,9 @@ export const catalogProducts: CatalogProduct[] = [
       { pn: '53018010', name: 'USB-C Charger', qty: 1 },
       { pn: 'TSC5-STY', name: 'Capacitive Stylus', qty: 1 },
     ],
+    category: 'Controllers & data collectors',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Survey & Optical Systems', 'Site Positioning Systems (SPS)'],
@@ -699,9 +840,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$4,760.00',
     image: '/products/tablet-nomad.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Mobile Mapping & Reality Capture', 'Survey & Optical Systems'],
@@ -716,9 +857,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$9,320.00',
     image: '/products/display-siteworks.png',
     stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar'],
       systems: ['Site Positioning Systems (SPS)', 'Machine Control Systems (Earthworks/GCS)'],
@@ -733,9 +874,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$2,880.00',
     image: '/products/controller-mini.png',
     stock: 'limited',
+    category: 'Controllers & data collectors',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Controllers & Data Collectors'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Survey & Optical Systems'],
@@ -750,9 +891,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$21,400.00',
     image: '/products/gnss-receiver.png',
     stock: 'in-stock',
+    category: 'GNSS receivers & smart antennas',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['GNSS Receivers & Smart Antennas'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Site Positioning Systems (SPS)', 'Survey & Optical Systems'],
@@ -767,9 +908,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$13,750.00',
     image: '/products/gnss-receiver.png',
     stock: 'limited',
+    category: 'GNSS receivers & smart antennas',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['GNSS Receivers & Smart Antennas'],
       brand: ['Spectra Geospatial'],
       'machine-compatibility': [],
       systems: ['Site Positioning Systems (SPS)'],
@@ -784,9 +925,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$1,940.00',
     image: '/products/radio-module.png',
     stock: 'in-stock',
+    category: 'On-machine radios & gateways',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['On-Machine Radios & Gateways'],
       brand: ['Trimble'],
       'machine-compatibility': ['Caterpillar', 'Komatsu'],
       systems: ['Machine Control Systems (Earthworks/GCS)', 'Site Positioning Systems (SPS)'],
@@ -801,9 +942,9 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$4,320.00',
     image: '/products/radio-module.png',
     stock: 'limited',
+    category: 'On-machine radios & gateways',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['On-Machine Radios & Gateways'],
       brand: ['Rajant'],
       'machine-compatibility': ['Caterpillar', 'Volvo'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -824,9 +965,10 @@ export const catalogProducts: CatalogProduct[] = [
       { pn: 'SECO-TNC', name: 'TNC Antenna Cable, 5 m', qty: 1 },
       { pn: 'SECO-ADP', name: 'TNC-to-N Adapter', qty: 2 },
     ],
+    category: 'Accessories',
+    accessorySubType: 'Cables & harnesses',
+    segments: ['Civil'],
     facets: {
-      industry: ['Civil Construction'],
-      'product-type': ['Cables & Harnesses'],
       brand: ['SECO'],
       'machine-compatibility': [],
       systems: ['Site Positioning Systems (SPS)'],
@@ -856,9 +998,10 @@ export const catalogProducts: CatalogProduct[] = [
         ],
       },
     ],
+    category: 'Accessories',
+    accessorySubType: 'Cables & harnesses',
+    segments: ['Building'],
     facets: {
-      industry: ['Building Construction'],
-      'product-type': ['Cables & Harnesses'],
       brand: ['Trimble'],
       'machine-compatibility': ['Volvo', 'John Deere'],
       systems: ['Machine Control Systems (Earthworks/GCS)'],
@@ -873,15 +1016,111 @@ export const catalogProducts: CatalogProduct[] = [
     price: '$29,900.00',
     image: '/products/total-station.png',
     stock: 'limited',
+    category: 'Total stations & scanners',
+    segments: ['Geospatial'],
     facets: {
-      industry: ['Geospatial'],
-      'product-type': ['Total Stations & Scanners'],
       brand: ['Trimble'],
       'machine-compatibility': [],
       systems: ['Survey & Optical Systems', 'Mobile Mapping & Reality Capture'],
     },
   },
+  {
+    id: 'prod-34',
+    name: PARENT_SYSTEMS.TD540.name,
+    description:
+      '10-inch Earthworks in-cab display for 3D machine control on excavators, dozers, and graders.',
+    partNumber: PARENT_SYSTEMS.TD540.partNumber,
+    price: '$8,960.00',
+    listPrice: '$9,850.00',
+    image: '/products/display-earthworks.png',
+    stock: 'in-stock',
+    category: 'Controllers & data collectors',
+    segments: ['Civil'],
+    facets: {
+      brand: ['Trimble'],
+      'machine-compatibility': ['Caterpillar', 'John Deere', 'Komatsu', 'Volvo'],
+      systems: ['Machine Control Systems (Earthworks/GCS)'],
+    },
+  },
+  {
+    id: 'prod-35',
+    name: PARENT_SYSTEMS.SX12.name,
+    description:
+      'Scanning total station combining robotic survey, 3D laser scanning, and imaging in one instrument.',
+    partNumber: PARENT_SYSTEMS.SX12.partNumber,
+    price: '$64,500.00',
+    listPrice: '$70,950.00',
+    image: '/products/total-station.png',
+    stock: 'limited',
+    category: 'Total stations & scanners',
+    segments: ['Geospatial', 'Building'],
+    facets: {
+      brand: ['Trimble'],
+      'machine-compatibility': [],
+      systems: ['Survey & Optical Systems', 'Mobile Mapping & Reality Capture'],
+    },
+  },
+  {
+    id: 'prod-36',
+    name: 'Dual-Slot Li-Ion Battery Charger',
+    description:
+      'Two-bay smart charger for Trimble Li-ion field batteries with 12 V vehicle and AC wall inputs.',
+    partNumber: '53018010',
+    price: '$425.00',
+    listPrice: '$470.00',
+    image: '/products/power-module-a.png',
+    stock: 'in-stock',
+    hazmat: true,
+    category: 'Accessories',
+    accessorySubType: 'Power & batteries',
+    compatibleWith: [PARENT_SYSTEMS.R780, PARENT_SYSTEMS.TSC7],
+    segments: ['Geospatial', 'Civil', 'Building'],
+    facets: {
+      brand: ['Trimble'],
+      'machine-compatibility': [],
+      systems: ['Site Positioning Systems (SPS)', 'Survey & Optical Systems'],
+    },
+  },
+  {
+    id: 'prod-37',
+    name: 'Heavy-Duty Quick-Release Pole & Machine Bracket',
+    description:
+      'Vibration-rated quick-release bracket that moves controllers and displays between survey poles and machine cabs.',
+    partNumber: '89845-00',
+    price: '$265.00',
+    listPrice: '$295.00',
+    image: '/products/power-module-b.png',
+    stock: 'in-stock',
+    category: 'Accessories',
+    accessorySubType: 'Mounts & brackets',
+    compatibleWith: [PARENT_SYSTEMS.TSC7, PARENT_SYSTEMS.TD540, PARENT_SYSTEMS.SX12],
+    segments: ['Geospatial', 'Civil', 'Building'],
+    facets: {
+      brand: ['Trimble'],
+      'machine-compatibility': ['Caterpillar', 'John Deere', 'Komatsu', 'Volvo'],
+      systems: ['Machine Control Systems (Earthworks/GCS)', 'Survey & Optical Systems'],
+    },
+  },
 ];
+
+/** Back-fill parent `compatibleAccessoryPNs` from accessory `compatibleWith` so links stay bidirectional. */
+function linkCompatibleAccessories(products: CatalogProduct[]): CatalogProduct[] {
+  return products.map((product) => {
+    const accessoryPNs = products
+      .filter((candidate) =>
+        candidate.compatibleWith?.some(
+          (ref) => ref.partNumber === product.partNumber
+        )
+      )
+      .map((candidate) => candidate.partNumber);
+    return accessoryPNs.length > 0
+      ? { ...product, compatibleAccessoryPNs: accessoryPNs }
+      : product;
+  });
+}
+
+export const catalogProducts: CatalogProduct[] =
+  linkCompatibleAccessories(baseCatalogProducts);
 
 export const sortOptions = [
   { label: 'Sort by: Featured', value: 'featured' },

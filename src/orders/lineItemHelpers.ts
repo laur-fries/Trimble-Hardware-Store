@@ -42,6 +42,8 @@ export function lineItemToCatalogProduct(item: LineItem): CatalogProduct {
     price: `$${item.unitPrice.toFixed(2)}`,
     image: item.image || FALLBACK_IMAGE,
     stock: 'in-stock',
+    category: 'Accessories',
+    segments: [],
     facets: {},
   };
 }

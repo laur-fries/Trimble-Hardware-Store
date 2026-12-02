@@ -1,12 +1,14 @@
-/** Homepage industry tiles — facet values match `catalogData` industry filters. */
+import type { Segment } from './catalogData';
+
+/** Homepage industry tiles — facet values match `catalogData` segments. */
 export interface Industry {
   id: string;
   title: string;
   description: string;
   image: string;
   cta: string;
-  /** Value for the catalog `industry` facet radio. */
-  facetValue: string;
+  /** Catalog segment checked when shopping from this tile. */
+  facetValue: Segment;
 }
 
 export const industries: Industry[] = [
@@ -26,7 +28,7 @@ export const industries: Industry[] = [
       'Machine control, radios, and site positioning hardware for earthworks and infrastructure.',
     image: '/images/industry-civil.jpg',
     cta: 'Shop Civil',
-    facetValue: 'Civil Construction',
+    facetValue: 'Civil',
   },
   {
     id: 'building',
@@ -35,7 +37,7 @@ export const industries: Industry[] = [
       'Layout, grade, and controller kits curated for commercial and building construction trades.',
     image: '/images/industry-building.jpg',
     cta: 'Shop Building',
-    facetValue: 'Building Construction',
+    facetValue: 'Building',
   },
 ];
 

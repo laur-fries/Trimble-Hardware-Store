@@ -197,6 +197,87 @@ aside[aria-label='Product filters'] modus-wc-button.cart-text-link-host button.m
   color: var(--modus-wc-color-base-content-low-contrast);
 }
 
+/* Shared-SKU segment label beside the PN (cards) and in the PDP header */
+.product-segments {
+  color: var(--modus-wc-color-gray-7);
+}
+
+.product-card-meta .product-segments {
+  font-size: 11px;
+}
+
+/* Accessory card: one-line "Fits: R780, TSC7" compatibility caption */
+.product-card-fits {
+  color: var(--modus-wc-color-gray-7);
+}
+
+/* Shared accessory PDP: compatible parent system links */
+.compatible-systems-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compatible-systems-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--modus-wc-color-base-200);
+  border-radius: var(--modus-wc-border-radius-lg);
+  background-color: var(--modus-wc-color-base-100);
+}
+
+.compatible-systems-link {
+  color: var(--modus-wc-color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.compatible-systems-link:hover,
+.compatible-systems-link:focus-visible {
+  text-decoration: underline;
+}
+
+.compatible-systems-meta {
+  font-size: 0.75rem;
+  color: var(--modus-wc-color-gray-7);
+}
+
+[data-theme='modus-modern-dark'] .product-card-fits,
+[data-theme='modus-modern-dark'] .compatible-systems-meta {
+  color: var(--modus-wc-color-base-content-low-contrast);
+}
+
+/* Cart order summary: one Sales Order across business segments */
+.cart-multi-segment-note {
+  padding: 0.625rem;
+  border: 1px solid var(--modus-wc-color-gray-0);
+  border-radius: var(--modus-wc-border-radius-md);
+  background-color: var(--modus-wc-color-gray-light);
+  color: var(--modus-wc-color-gray-7);
+}
+
+.cart-multi-segment-note modus-wc-typography,
+.cart-multi-segment-note p {
+  color: inherit;
+  margin-bottom: 0;
+}
+
+[data-theme='modus-modern-dark'] .product-segments,
+[data-theme='modus-modern-dark'] .cart-multi-segment-note {
+  color: var(--modus-wc-color-base-content-low-contrast);
+}
+
+[data-theme='modus-modern-dark'] .cart-multi-segment-note {
+  border-color: var(--modus-wc-color-base-300);
+  background-color: var(--modus-wc-color-base-200);
+}
+
 /* Small uppercase eyebrow label above section headings */
 .eyebrow {
   text-transform: uppercase;

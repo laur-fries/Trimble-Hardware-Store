@@ -27,6 +27,8 @@ import {
   catalogProducts,
   formatCatalogPrice,
   parsePrice,
+  ACCESSORIES_CATEGORY,
+  formatSegments,
   resolveListPrice,
   type CatalogProduct,
   type StockStatus,
@@ -45,6 +47,7 @@ import DiscontinuedBanner from '../components/product/DiscontinuedBanner';
 import ProductDetailBomSection from '../components/product/ProductDetailBomSection';
 import ReplacementNoticeBanner from '../components/product/ReplacementNoticeBanner';
 import ProductOverviewTabContent from '../components/product/ProductOverviewTabContent';
+import ProductCompatibilitySection from '../components/product/ProductCompatibilitySection';
 import ProductImage from '../components/ProductImage';
 import { readInputChecked, readInputString } from '../utils/modusFormEvents';
 
@@ -90,13 +93,11 @@ function pdpStockLabel(stock: StockStatus): {
 }
 
 function relatedProductsFor(product: CatalogProduct): CatalogProduct[] {
-  const industry = product.facets.industry?.[0];
-  const sameIndustry = catalogProducts.filter(
-    (p) =>
-      p.id !== product.id &&
-      (!industry || (p.facets.industry ?? []).includes(industry))
+  const segment = product.segments[0];
+  const sameSegment = catalogProducts.filter(
+    (p) => p.id !== product.id && (!segment || p.segments.includes(segment))
   );
-  const pool = sameIndustry.length >= 3 ? sameIndustry : catalogProducts;
+  const pool = sameSegment.length >= 3 ? sameSegment : catalogProducts;
   return pool.filter((p) => p.id !== product.id).slice(0, 6);
 }
 
@@ -453,6 +454,18 @@ export default function ProductDetailPage() {
                   customClass="product-detail-buy-pn"
                   label={`PN: ${product.partNumber}`}
                 />
+                {product.segments.length > 0 ? (
+                  <ModusWcTypography
+                    hierarchy="p"
+                    size="sm"
+                    customClass="product-segments"
+                    label={`${
+                      product.category === ACCESSORIES_CATEGORY
+                        ? 'Available across'
+                        : 'Segments'
+                    }: ${formatSegments(product.segments)}`}
+                  />
+                ) : null}
                 {discontinued ? (
                   <DiscontinuedBadge />
                 ) : null}
@@ -751,6 +764,16 @@ export default function ProductDetailPage() {
                   <dt>Stock</dt>
                   <dd>{product.stock.replace(/-/g, ' ')}</dd>
                 </div>
+                <div>
+                  <dt>Category</dt>
+                  <dd>{product.category}</dd>
+                </div>
+                {product.accessorySubType ? (
+                  <div>
+                    <dt>Accessory type</dt>
+                    <dd>{product.accessorySubType}</dd>
+                  </div>
+                ) : null}
                 {Object.entries(product.facets).map(([key, values]) => (
                   <div key={key}>
                     <dt>{key.replace(/-/g, ' ')}</dt>
@@ -761,6 +784,8 @@ export default function ProductDetailPage() {
             </div>
           </div>
         </div>
+
+        <ProductCompatibilitySection product={product} />
       </div>
 
       {!isBomOnly && !discontinued ? (
