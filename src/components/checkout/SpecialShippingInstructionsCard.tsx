@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ModusWcAlert,
   ModusWcCard,
@@ -47,10 +47,15 @@ export default function SpecialShippingInstructionsCard({
   const [isSpecialShippingSelected, setIsSpecialShippingSelected] =
     useState(false);
   const [instructionsText, setInstructionsText] = useState('');
+  // Parents often pass an inline callback; keying the effect on it would re-sync every render.
+  const onStateChangeRef = useRef(onStateChange);
+  onStateChangeRef.current = onStateChange;
 
   useEffect(() => {
-    onStateChange?.(buildState(isSpecialShippingSelected, instructionsText));
-  }, [isSpecialShippingSelected, instructionsText, onStateChange]);
+    onStateChangeRef.current?.(
+      buildState(isSpecialShippingSelected, instructionsText)
+    );
+  }, [isSpecialShippingSelected, instructionsText]);
 
   const handleOptInChange = (checked: boolean) => {
     if (!checked) {
